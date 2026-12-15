@@ -21,6 +21,8 @@ import {
   getEventById,
   getMyRegistrations,
   getRegisteredCount,
+  isEventEnded,
+  isRegistrationClosed,
   registerForEvent,
 } from '../api';
 import { useAuth } from '../AuthContext';
@@ -169,13 +171,8 @@ export default function EventDetailPage() {
   const capacity = Number(event.capacity || 0);
   const spotsLeft = Math.max(0, capacity - registered);
   const isFull = capacity > 0 && spotsLeft === 0;
-  const now = new Date();
-  const isEnded =
-    event.status === 'ended' ||
-    Boolean((event.end_date || event.date) && new Date(event.end_date || event.date) < now);
-  const isRegClosed =
-    !isEnded &&
-    Boolean(event.registration_deadline && new Date(event.registration_deadline) < now);
+  const isEnded = isEventEnded(event);
+  const isRegClosed = isRegistrationClosed(event);
   const posterSrc = getAssetUrl(event.banner_url);
 
   return (

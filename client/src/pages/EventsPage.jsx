@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
-import { getEvents } from '../api';
+import { getEvents, isEventEnded } from '../api';
 import EventCard from '../components/EventCard';
 
 export default function EventsPage() {
@@ -31,10 +31,6 @@ export default function EventsPage() {
     loadEvents(search);
   }
 
-  const now = new Date();
-  const isEventEnded = (ev) =>
-    ev.status === 'ended' ||
-    ((ev.end_date || ev.date) && new Date(ev.end_date || ev.date) < now);
   const upcomingEvents = events.filter((ev) => !isEventEnded(ev));
   const pastEvents = events.filter((ev) => isEventEnded(ev));
 

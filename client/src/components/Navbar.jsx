@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarDays, LogOut, Moon, Sun } from 'lucide-react';
+import { CalendarDays, LogOut, Moon, Sun, User } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 
 export default function Navbar() {
@@ -54,12 +54,16 @@ export default function Navbar() {
 
           {user ? (
             <div className="flex items-center gap-3 border-l border-slate-200 pl-2 dark:border-slate-700">
-              <span className="hidden text-slate-600 sm:inline dark:text-slate-300">
-                {user.name}{' '}
-                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 capitalize dark:bg-indigo-950 dark:text-indigo-300">
+              <Link
+                to="/profile"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <User className="h-4 w-4 text-indigo-500" />
+                <span>{user.name}</span>
+                <span className="hidden rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 capitalize sm:inline dark:bg-indigo-950 dark:text-indigo-300">
                   {user.role}
                 </span>
-              </span>
+              </Link>
               <button
                 onClick={handleLogout}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"

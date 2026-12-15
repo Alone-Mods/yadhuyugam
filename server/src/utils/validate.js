@@ -97,6 +97,7 @@ function validateBannerUrl(value) {
     return '';
   }
   if (
+    trimmed.startsWith('/api/events/posters/') ||
     trimmed.startsWith('/uploads/') ||
     trimmed.startsWith('https://') ||
     trimmed.startsWith('http://')

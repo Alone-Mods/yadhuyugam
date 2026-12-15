@@ -7,6 +7,13 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import MyRegistrationsPage from './pages/MyRegistrationsPage';
 import OrganizerDashboardPage from './pages/OrganizerDashboardPage';
+import ProfilePage from './pages/ProfilePage';
+
+function RequireAuth({ children }) {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  return children;
+}
 
 function RequireRole({ role, children }) {
   const { user } = useAuth();
@@ -41,6 +48,14 @@ export default function App() {
                   <RequireRole role="organizer">
                     <OrganizerDashboardPage />
                   </RequireRole>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <RequireAuth>
+                    <ProfilePage />
+                  </RequireAuth>
                 }
               />
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS team_members (
   UNIQUE (event_id, student_id)
 );
 
+CREATE TABLE IF NOT EXISTS posters (
+  id SERIAL PRIMARY KEY,
+  mime_type TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Indexes for common queries
 CREATE INDEX IF NOT EXISTS idx_events_status ON events(status);
 CREATE INDEX IF NOT EXISTS idx_events_organizer_id ON events(organizer_id);
@@ -65,3 +72,4 @@ ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE registrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE team_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE posters ENABLE ROW LEVEL SECURITY;

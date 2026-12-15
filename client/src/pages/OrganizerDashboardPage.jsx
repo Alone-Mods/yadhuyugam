@@ -69,9 +69,27 @@ export default function OrganizerDashboardPage() {
     loadMyEvents();
   }, []);
 
+  function defaultFutureDates() {
+    const start = new Date();
+    start.setDate(start.getDate() + 1);
+    start.setHours(10, 0, 0, 0);
+
+    const end = new Date(start);
+    end.setHours(17, 0, 0, 0);
+
+    const deadline = new Date(start);
+    deadline.setHours(9, 0, 0, 0);
+
+    return {
+      date: toDateTimeLocal(start),
+      end_date: toDateTimeLocal(end),
+      registration_deadline: toDateTimeLocal(deadline),
+    };
+  }
+
   function openCreateForm() {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm({ ...EMPTY_FORM, ...defaultFutureDates() });
     setShowForm(true);
   }
 

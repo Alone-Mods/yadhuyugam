@@ -1,6 +1,3 @@
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
 const db = require('../db');
@@ -23,27 +20,13 @@ const {
 
 const router = express.Router();
 
-const UPLOADS_DIR = path.join(__dirname, '../../uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-
-const MIME_TO_EXT = {
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/webp': '.webp',
-  'image/gif': '.gif',
-};
+const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 const bannerUpload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, UPLOADS_DIR),
-    filename: (req, file, cb) => {
-      const ext = MIME_TO_EXT[file.mimetype] || '.jpg';
-      cb(null, `banner-${crypto.randomUUID()}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!MIME_TO_EXT[file.mimetype]) {
+    if (!ALLOWED_MIMES.has(file.mimetype)) {
       return cb(new HttpError(400, 'Only JPG, PNG, WEBP, or GIF images are allowed'));
     }
     return cb(null, true);
@@ -171,19 +154,49 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-// POST /api/events/banner (organizer) -> upload banner image
+// POST /api/events/banner (organizer) -> store poster image in Postgres
 router.post(
   '/banner',
   authenticate,
   requireRole('organizer'),
   bannerUpload.single('banner'),
-  (req, res, next) => {
-    if (!req.file) {
-      return next(new HttpError(400, 'Banner image file is required'));
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        throw new HttpError(400, 'Banner image file is required');
+      }
+      const result = await db.query(
+        `INSERT INTO posters (mime_type, data)
+         VALUES ($1, $2)
+         RETURNING id`,
+        [req.file.mimetype, req.file.buffer]
+      );
+      return res.status(201).json({ banner_url: `/api/events/posters/${result.rows[0].id}` });
+    } catch (err) {
+      return next(err);
     }
-    return res.status(201).json({ banner_url: `/uploads/${req.file.filename}` });
   }
 );
+
+// GET /api/events/posters/:posterId -> serve poster image from Postgres
+router.get('/posters/:posterId', async (req, res, next) => {
+  try {
+    const posterId = parsePositiveInt(req.params.posterId, 'poster id');
+    const result = await db.query(
+      'SELECT mime_type, data FROM posters WHERE id = $1',
+      [posterId]
+    );
+    const poster = result.rows[0];
+    if (!poster) {
+      throw new HttpError(404, 'Poster not found');
+    }
+    res.set('Content-Type', poster.mime_type);
+    res.set('Cache-Control', 'public, max-age=86400');
+    return res.send(poster.data);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // GET /api/events/:id -> event with registeredCount
 router.get('/:id', optionalAuthenticate, async (req, res, next) => {
@@ -483,7 +496,9 @@ router.post('/:id/register', authenticate, requireRole('participant'), async (re
       throw new HttpError(400, 'This event has ended');
     }
     const now = new Date();
-    const effectiveEnd = new Date(event.end_date || event.date);
+    const effectiveEnd = event.end_date
+      ? new Date(event.end_date)
+      : new Date(new Date(event.date).setHours(23, 59, 59, 999));
     if (effectiveEnd < now) {
       throw new HttpError(400, 'This event has already ended');
     }

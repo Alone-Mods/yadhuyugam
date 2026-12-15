@@ -112,3 +112,22 @@ export function formatEventDate(value) {
     timeStyle: 'short',
   });
 }
+
+export function isEventEnded(event) {
+  if (!event) return false;
+  if (event.status === 'ended') return true;
+  const now = new Date();
+  if (event.end_date) {
+    return new Date(event.end_date) < now;
+  }
+  if (!event.date) return false;
+  const endOfDay = new Date(event.date);
+  endOfDay.setHours(23, 59, 59, 999);
+  return endOfDay < now;
+}
+
+export function isRegistrationClosed(event) {
+  if (!event || isEventEnded(event)) return false;
+  if (!event.registration_deadline) return false;
+  return new Date(event.registration_deadline) < new Date();
+}
