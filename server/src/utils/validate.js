@@ -71,6 +71,27 @@ function normalizeStudentId(value, fieldName = 'student_id') {
   return requireNonEmptyString(value, fieldName).toUpperCase();
 }
 
+function validateBannerUrl(value) {
+  if (value === undefined || value === null || value === '') {
+    return '';
+  }
+  if (typeof value !== 'string') {
+    throw new HttpError(400, 'banner_url must be a string');
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (
+    trimmed.startsWith('/uploads/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://')
+  ) {
+    return trimmed;
+  }
+  throw new HttpError(400, 'banner_url must be an uploaded image path or http(s) URL');
+}
+
 module.exports = {
   requireNonEmptyString,
   validateEmail,
@@ -81,4 +102,5 @@ module.exports = {
   validateStatus,
   validateEventType,
   normalizeStudentId,
+  validateBannerUrl,
 };

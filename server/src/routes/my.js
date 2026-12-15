@@ -20,6 +20,11 @@ router.get('/events', authenticate, requireRole('organizer'), async (req, res, n
          e.event_type,
          e.min_team_size,
          e.max_team_size,
+         e.banner_url,
+         e.category,
+         e.rules,
+         e.prizes,
+         e.contact_info,
          COUNT(r.id)::int AS "registeredCount"
        FROM events e
        LEFT JOIN registrations r ON r.event_id = e.id
@@ -51,6 +56,11 @@ router.get('/registrations', authenticate, requireRole('participant'), async (re
          e.event_type,
          e.min_team_size,
          e.max_team_size,
+         e.banner_url,
+         e.category,
+         e.rules,
+         e.prizes,
+         e.contact_info,
          my_reg.team_name,
          my_reg.student_id,
          my_reg.created_at AS registered_at,

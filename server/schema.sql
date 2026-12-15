@@ -20,7 +20,12 @@ CREATE TABLE IF NOT EXISTS events (
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
   event_type TEXT NOT NULL DEFAULT 'solo' CHECK (event_type IN ('solo', 'team')),
   min_team_size INTEGER NOT NULL DEFAULT 1 CHECK (min_team_size >= 1),
-  max_team_size INTEGER NOT NULL DEFAULT 1 CHECK (max_team_size >= min_team_size)
+  max_team_size INTEGER NOT NULL DEFAULT 1 CHECK (max_team_size >= min_team_size),
+  banner_url TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'General',
+  rules TEXT NOT NULL DEFAULT '',
+  prizes TEXT NOT NULL DEFAULT '',
+  contact_info TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS registrations (

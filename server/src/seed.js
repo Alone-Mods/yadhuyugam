@@ -51,6 +51,10 @@ async function seed() {
         event_type: 'team',
         min_team_size: 3,
         max_team_size: 6,
+        category: 'Hackathon',
+        rules: '1. Teams must have 3 to 6 members.\n2. All code must be written during the 24-hour sprint.\n3. Open-source libraries are allowed; pre-built projects are not.',
+        prizes: '1st Place: ₹15,000 • 2nd Place: ₹8,000 • Participation certificates for all',
+        contact_info: 'hackathon@example.com | +91 98765 43210',
       },
       {
         title: 'API Security & JWT Workshop',
@@ -62,6 +66,10 @@ async function seed() {
         event_type: 'solo',
         min_team_size: 1,
         max_team_size: 1,
+        category: 'Workshop',
+        rules: '1. Bring your own laptop with Node.js installed.\n2. Arrive 10 minutes early for lab setup.',
+        prizes: 'Completion certificate + OWASP cheat sheet pack',
+        contact_info: 'cyberclub@example.com',
       },
       {
         title: 'CTF Cyber Defense Challenge',
@@ -73,6 +81,10 @@ async function seed() {
         event_type: 'team',
         min_team_size: 3,
         max_team_size: 5,
+        category: 'CTF',
+        rules: '1. Do not attack the scoring server or other teams.\n2. Flag sharing between teams results in immediate disqualification.',
+        prizes: '1st Place: ₹10,000 + Security Swag Kit',
+        contact_info: 'ctf-ops@example.com',
       },
       {
         title: 'Closing Ceremony & Demo Day (Draft)',
@@ -84,6 +96,10 @@ async function seed() {
         event_type: 'solo',
         min_team_size: 1,
         max_team_size: 1,
+        category: 'Ceremony',
+        rules: 'Each finalist team gets 4 minutes for live demo + 2 minutes Q&A.',
+        prizes: 'Trophies & Sponsor Credits',
+        contact_info: 'organizer@example.com',
       },
     ];
 
@@ -92,9 +108,10 @@ async function seed() {
       const evRes = await client.query(
         `INSERT INTO events (
            organizer_id, title, description, venue, date, capacity, status,
-           event_type, min_team_size, max_team_size
+           event_type, min_team_size, max_team_size,
+           category, rules, prizes, contact_info
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          RETURNING id, title, status, event_type`,
         [
           organizerId,
@@ -107,6 +124,10 @@ async function seed() {
           ev.event_type,
           ev.min_team_size,
           ev.max_team_size,
+          ev.category,
+          ev.rules,
+          ev.prizes,
+          ev.contact_info,
         ]
       );
       createdEvents.push(evRes.rows[0]);

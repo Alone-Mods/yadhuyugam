@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, MapPin, Plus, Trash2, Users } from 'lucide-react';
+import {
+  ArrowLeft,
+  Award,
+  Calendar,
+  MapPin,
+  Phone,
+  Plus,
+  ScrollText,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import {
   cancelRegistration,
   formatEventDate,
+  getAssetUrl,
   getEventById,
   getMyRegistrations,
   getRegisteredCount,
@@ -165,26 +176,78 @@ export default function EventDetailPage() {
         <span>Back to events</span>
       </Link>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{event.title}</h1>
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-              {event.event_type === 'team'
-                ? `Team (${event.min_team_size}-${event.max_team_size} members)`
-                : 'Solo Event'}
-            </span>
-            {event.status === 'draft' && (
-              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                Draft
-              </span>
-            )}
-          </div>
-        </div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        {event.banner_url ? (
+          <img
+            src={getAssetUrl(event.banner_url)}
+            alt={event.title}
+            className="h-56 w-full object-cover"
+          />
+        ) : (
+          <div className="h-24 w-full bg-gradient-to-r from-indigo-600 to-violet-600" />
+        )}
 
-        <p className="mb-6 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-          {event.description || 'No description provided.'}
-        </p>
+        <div className="p-6">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{event.title}</h1>
+            <div className="flex shrink-0 items-center gap-2">
+              {event.category && (
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {event.category}
+                </span>
+              )}
+              <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                {event.event_type === 'team'
+                  ? `Team (${event.min_team_size}-${event.max_team_size} members)`
+                  : 'Solo Event'}
+              </span>
+              {event.status === 'draft' && (
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                  Draft
+                </span>
+              )}
+            </div>
+          </div>
+
+          <p className="mb-6 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+            {event.description || 'No description provided.'}
+          </p>
+
+          {(event.rules || event.prizes || event.contact_info) && (
+            <div className="mb-6 space-y-3">
+              {event.rules && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+                  <h2 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <ScrollText className="h-4 w-4 text-indigo-500" />
+                    Rules &amp; Guidelines
+                  </h2>
+                  <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
+                    {event.rules}
+                  </p>
+                </div>
+              )}
+
+              {event.prizes && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
+                  <h2 className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <Award className="h-4 w-4 text-amber-500" />
+                    Prizes &amp; Perks
+                  </h2>
+                  <p className="text-sm text-slate-700 dark:text-slate-300">{event.prizes}</p>
+                </div>
+              )}
+
+              {event.contact_info && (
+                <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+                  <Phone className="h-4 w-4 shrink-0 text-indigo-500" />
+                  <span>
+                    <strong className="font-medium text-slate-800 dark:text-slate-200">Contact:</strong>{' '}
+                    {event.contact_info}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
 
         <div className="mb-6 grid gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-700 sm:grid-cols-3 dark:bg-slate-950 dark:text-slate-300">
           <div className="flex items-center gap-2">
@@ -396,6 +459,7 @@ export default function EventDetailPage() {
             to register for this event.
           </p>
         )}
+        </div>
       </div>
     </div>
   );

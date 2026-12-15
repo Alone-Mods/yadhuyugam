@@ -11,6 +11,14 @@ function errorHandler(err, req, res, next) {
     return res.status(400).json({ error: 'Invalid JSON in request body' });
   }
 
+  // Handle Multer upload errors cleanly
+  if (err.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({ error: 'Banner image must be 5 MB or smaller' });
+    }
+    return res.status(400).json({ error: err.message });
+  }
+
   // Handle common Postgres errors cleanly
   if (err.code === '23505') {
     return res.status(409).json({ error: 'Resource already exists' });

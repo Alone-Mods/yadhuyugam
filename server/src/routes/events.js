@@ -1,4 +1,8 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
+const multer = require('multer');
 const db = require('../db');
 const { HttpError } = require('../middleware/errorHandler');
 const {
@@ -13,9 +17,37 @@ const {
   validateStatus,
   validateEventType,
   normalizeStudentId,
+  validateBannerUrl,
 } = require('../utils/validate');
 
 const router = express.Router();
+
+const UPLOADS_DIR = path.join(__dirname, '../../uploads');
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+
+const MIME_TO_EXT = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+};
+
+const bannerUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, UPLOADS_DIR),
+    filename: (req, file, cb) => {
+      const ext = MIME_TO_EXT[file.mimetype] || '.jpg';
+      cb(null, `banner-${crypto.randomUUID()}${ext}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (!MIME_TO_EXT[file.mimetype]) {
+      return cb(new HttpError(400, 'Only JPG, PNG, WEBP, or GIF images are allowed'));
+    }
+    return cb(null, true);
+  },
+});
 
 function resolveTeamSettings(eventType, rawMin, rawMax) {
   if (eventType === 'solo') {
@@ -116,6 +148,11 @@ router.get('/', async (req, res, next) => {
          e.event_type,
          e.min_team_size,
          e.max_team_size,
+         e.banner_url,
+         e.category,
+         e.rules,
+         e.prizes,
+         e.contact_info,
          COUNT(r.id)::int AS "registeredCount"
        FROM events e
        LEFT JOIN registrations r ON r.event_id = e.id
@@ -130,6 +167,20 @@ router.get('/', async (req, res, next) => {
     next(err);
   }
 });
+
+// POST /api/events/banner (organizer) -> upload banner image
+router.post(
+  '/banner',
+  authenticate,
+  requireRole('organizer'),
+  bannerUpload.single('banner'),
+  (req, res, next) => {
+    if (!req.file) {
+      return next(new HttpError(400, 'Banner image file is required'));
+    }
+    return res.status(201).json({ banner_url: `/uploads/${req.file.filename}` });
+  }
+);
 
 // GET /api/events/:id -> event with registeredCount
 router.get('/:id', optionalAuthenticate, async (req, res, next) => {
@@ -149,6 +200,11 @@ router.get('/:id', optionalAuthenticate, async (req, res, next) => {
          e.event_type,
          e.min_team_size,
          e.max_team_size,
+         e.banner_url,
+         e.category,
+         e.rules,
+         e.prizes,
+         e.contact_info,
          COUNT(r.id)::int AS "registeredCount"
        FROM events e
        LEFT JOIN registrations r ON r.event_id = e.id
@@ -193,15 +249,26 @@ router.post('/', authenticate, requireRole('organizer'), async (req, res, next) 
       req.body?.min_team_size,
       req.body?.max_team_size
     );
+    const bannerUrl = validateBannerUrl(req.body?.banner_url);
+    const category =
+      typeof req.body?.category === 'string' && req.body.category.trim().length > 0
+        ? req.body.category.trim()
+        : 'General';
+    const rules = typeof req.body?.rules === 'string' ? req.body.rules.trim() : '';
+    const prizes = typeof req.body?.prizes === 'string' ? req.body.prizes.trim() : '';
+    const contactInfo =
+      typeof req.body?.contact_info === 'string' ? req.body.contact_info.trim() : '';
 
     const result = await db.query(
       `INSERT INTO events (
          organizer_id, title, description, venue, date, capacity, status,
-         event_type, min_team_size, max_team_size
+         event_type, min_team_size, max_team_size,
+         banner_url, category, rules, prizes, contact_info
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING id, organizer_id, title, description, venue, date, capacity, status,
-                 event_type, min_team_size, max_team_size`,
+                 event_type, min_team_size, max_team_size,
+                 banner_url, category, rules, prizes, contact_info`,
       [
         req.user.id,
         title,
@@ -213,6 +280,11 @@ router.post('/', authenticate, requireRole('organizer'), async (req, res, next) 
         eventType,
         minTeamSize,
         maxTeamSize,
+        bannerUrl,
+        category,
+        rules,
+        prizes,
+        contactInfo,
       ]
     );
 
@@ -283,6 +355,34 @@ router.put('/:id', authenticate, requireRole('organizer'), async (req, res, next
       req.body?.min_team_size !== undefined ? req.body.min_team_size : existing.min_team_size,
       req.body?.max_team_size !== undefined ? req.body.max_team_size : existing.max_team_size
     );
+    const bannerUrl =
+      req.body?.banner_url !== undefined
+        ? validateBannerUrl(req.body.banner_url)
+        : existing.banner_url;
+    const category =
+      req.body?.category !== undefined
+        ? typeof req.body.category === 'string' && req.body.category.trim().length > 0
+          ? req.body.category.trim()
+          : 'General'
+        : existing.category;
+    const rules =
+      req.body?.rules !== undefined
+        ? typeof req.body.rules === 'string'
+          ? req.body.rules.trim()
+          : ''
+        : existing.rules;
+    const prizes =
+      req.body?.prizes !== undefined
+        ? typeof req.body.prizes === 'string'
+          ? req.body.prizes.trim()
+          : ''
+        : existing.prizes;
+    const contactInfo =
+      req.body?.contact_info !== undefined
+        ? typeof req.body.contact_info === 'string'
+          ? req.body.contact_info.trim()
+          : ''
+        : existing.contact_info;
 
     if (capacity < existing.registeredCount) {
       throw new HttpError(
@@ -294,10 +394,12 @@ router.put('/:id', authenticate, requireRole('organizer'), async (req, res, next
     const updatedResult = await db.query(
       `UPDATE events
        SET title = $1, description = $2, venue = $3, date = $4, capacity = $5,
-           status = $6, event_type = $7, min_team_size = $8, max_team_size = $9
-       WHERE id = $10
+           status = $6, event_type = $7, min_team_size = $8, max_team_size = $9,
+           banner_url = $10, category = $11, rules = $12, prizes = $13, contact_info = $14
+       WHERE id = $15
        RETURNING id, organizer_id, title, description, venue, date, capacity, status,
-                 event_type, min_team_size, max_team_size`,
+                 event_type, min_team_size, max_team_size,
+                 banner_url, category, rules, prizes, contact_info`,
       [
         title,
         description,
@@ -308,6 +410,11 @@ router.put('/:id', authenticate, requireRole('organizer'), async (req, res, next
         eventType,
         minTeamSize,
         maxTeamSize,
+        bannerUrl,
+        category,
+        rules,
+        prizes,
+        contactInfo,
         eventId,
       ]
     );

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Calendar, MapPin, Plus, Users, X } from 'lucide-react';
+import { Calendar, ImagePlus, MapPin, Plus, Users, X } from 'lucide-react';
 import {
   createEvent,
   formatEventDate,
+  getAssetUrl,
   getEventParticipants,
   getMyEvents,
   getRegisteredCount,
   updateEvent,
+  uploadEventBanner,
 } from '../api';
 
 const EMPTY_FORM = {
@@ -19,6 +21,11 @@ const EMPTY_FORM = {
   event_type: 'solo',
   min_team_size: 3,
   max_team_size: 6,
+  banner_url: '',
+  category: 'General',
+  rules: '',
+  prizes: '',
+  contact_info: '',
 };
 
 function toDateTimeLocal(value) {
@@ -38,6 +45,7 @@ export default function OrganizerDashboardPage() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
 
   const [participantsModal, setParticipantsModal] = useState(null);
   const [participantsLoading, setParticipantsLoading] = useState(false);
@@ -77,8 +85,29 @@ export default function OrganizerDashboardPage() {
       event_type: event.event_type || 'solo',
       min_team_size: Number(event.min_team_size || 3),
       max_team_size: Number(event.max_team_size || 6),
+      banner_url: event.banner_url || '',
+      category: event.category || 'General',
+      rules: event.rules || '',
+      prizes: event.prizes || '',
+      contact_info: event.contact_info || '',
     });
     setShowForm(true);
+  }
+
+  async function handleBannerUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingBanner(true);
+    setError('');
+    try {
+      const data = await uploadEventBanner(file);
+      setForm((prev) => ({ ...prev, banner_url: data.banner_url }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingBanner(false);
+      e.target.value = '';
+    }
   }
 
   async function handleSubmit(e) {
@@ -124,6 +153,11 @@ export default function OrganizerDashboardPage() {
         event_type: form.event_type,
         min_team_size: minTeamSize,
         max_team_size: maxTeamSize,
+        banner_url: form.banner_url,
+        category: form.category.trim() || 'General',
+        rules: form.rules.trim(),
+        prizes: form.prizes.trim(),
+        contact_info: form.contact_info.trim(),
         date: new Date(form.date).toISOString(),
       };
       if (editingId) {
@@ -331,6 +365,97 @@ export default function OrganizerDashboardPage() {
                 </div>
               </div>
             )}
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Event Banner
+              </label>
+              <div className="flex flex-col gap-3 rounded-lg border border-dashed border-slate-300 p-3 dark:border-slate-700">
+                {form.banner_url && (
+                  <div className="relative">
+                    <img
+                      src={getAssetUrl(form.banner_url)}
+                      alt="Banner preview"
+                      className="h-36 w-full rounded-lg object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, banner_url: '' })}
+                      className="absolute top-2 right-2 rounded-full bg-slate-900/70 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-900 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
+                <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800">
+                  <ImagePlus className="h-4 w-4 text-indigo-500" />
+                  <span>{uploadingBanner ? 'Uploading...' : form.banner_url ? 'Change Banner Image' : 'Upload Banner Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    disabled={uploadingBanner}
+                    onChange={handleBannerUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Category</label>
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                <option value="General">General</option>
+                <option value="Hackathon">Hackathon</option>
+                <option value="Workshop">Workshop</option>
+                <option value="CTF">CTF</option>
+                <option value="Tech Talk">Tech Talk</option>
+                <option value="Cultural">Cultural</option>
+                <option value="Ceremony">Ceremony</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Contact Info (optional)
+              </label>
+              <input
+                type="text"
+                value={form.contact_info}
+                onChange={(e) => setForm({ ...form, contact_info: e.target.value })}
+                placeholder="organizer@example.com | +91 98765 43210"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Prizes / Perks (optional)
+              </label>
+              <input
+                type="text"
+                value={form.prizes}
+                onChange={(e) => setForm({ ...form, prizes: e.target.value })}
+                placeholder="1st Place: ₹15,000 • Certificates for all participants"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Rules &amp; Guidelines (optional)
+              </label>
+              <textarea
+                rows={3}
+                value={form.rules}
+                onChange={(e) => setForm({ ...form, rules: e.target.value })}
+                placeholder="1. Bring your college ID card.&#10;2. Follow the code of conduct."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+              />
+            </div>
 
             <div className="flex justify-end gap-2 sm:col-span-2">
               <button

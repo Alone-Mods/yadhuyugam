@@ -4,7 +4,7 @@ async function request(path, options = {}) {
   const token = localStorage.getItem('token');
   const headers = { ...options.headers };
 
-  if (options.body && !headers['Content-Type']) {
+  if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
   if (token) {
@@ -80,6 +80,23 @@ export function getMyRegistrations() {
 
 export function getEventParticipants(id) {
   return request(`/api/events/${id}/participants`);
+}
+
+export function uploadEventBanner(file) {
+  const formData = new FormData();
+  formData.append('banner', file);
+  return request('/api/events/banner', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function getAssetUrl(path) {
+  if (!path) return '';
+  if (path.startsWith('http://') || path.startsWith('https://')) {
+    return path;
+  }
+  return `${API_BASE}${path}`;
 }
 
 export function getRegisteredCount(event) {
