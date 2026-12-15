@@ -652,4 +652,141 @@ router.get('/:id/participants', authenticate, requireRole('organizer'), async (r
   }
 });
 
+async function requireEventOwner(eventId, userId, actionText) {
+  const eventResult = await db.query(
+    'SELECT id, organizer_id, date FROM events WHERE id = $1',
+    [eventId]
+  );
+  const event = eventResult.rows[0];
+  if (!event) {
+    throw new HttpError(404, 'Event not found');
+  }
+  if (event.organizer_id !== userId) {
+    throw new HttpError(403, `Only the event owner can ${actionText}`);
+  }
+  return event;
+}
+
+async function fetchEventAttendance(eventId) {
+  const result = await db.query(
+    `SELECT
+       COALESCE(r.participant_name, u.name) AS name,
+       u.email,
+       r.student_id AS ktu_id,
+       r.team_name,
+       (a.id IS NOT NULL) AS present,
+       a.marked_at
+     FROM registrations r
+     JOIN users u ON u.id = r.user_id
+     LEFT JOIN attendance a ON a.event_id = r.event_id AND a.user_id = r.user_id
+     WHERE r.event_id = $1
+     ORDER BY r.team_name ASC NULLS LAST, name ASC`,
+    [eventId]
+  );
+  return result.rows;
+}
+
+// PUT /api/events/:id/attendance (owner) -> creates session if missing, returns { token, is_open }
+router.put('/:id/attendance', authenticate, requireRole('organizer'), async (req, res, next) => {
+  try {
+    const eventId = parsePositiveInt(req.params.id, 'event id');
+    const event = await requireEventOwner(eventId, req.user.id, 'manage attendance');
+
+    if (new Date(event.date) > new Date()) {
+      throw new HttpError(400, 'Attendance QR is only available once the event has started');
+    }
+
+    const existing = await db.query(
+      'SELECT token, is_open FROM attendance_sessions WHERE event_id = $1',
+      [eventId]
+    );
+    if (existing.rows.length > 0) {
+      return res.json(existing.rows[0]);
+    }
+
+    const token = crypto.randomBytes(16).toString('hex');
+    const created = await db.query(
+      `INSERT INTO attendance_sessions (event_id, token, is_open)
+       VALUES ($1, $2, TRUE)
+       RETURNING token, is_open`,
+      [eventId, token]
+    );
+
+    res.status(201).json(created.rows[0]);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/events/:id/attendance { is_open } (owner)
+router.patch('/:id/attendance', authenticate, requireRole('organizer'), async (req, res, next) => {
+  try {
+    const eventId = parsePositiveInt(req.params.id, 'event id');
+    if (typeof req.body?.is_open !== 'boolean') {
+      throw new HttpError(400, 'is_open must be a boolean');
+    }
+    await requireEventOwner(eventId, req.user.id, 'manage attendance');
+
+    const updated = await db.query(
+      `UPDATE attendance_sessions
+       SET is_open = $1
+       WHERE event_id = $2
+       RETURNING token, is_open`,
+      [req.body.is_open, eventId]
+    );
+
+    if (updated.rowCount === 0) {
+      throw new HttpError(404, 'Attendance session not found; open attendance first');
+    }
+
+    res.json(updated.rows[0]);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/events/:id/attendance (owner) -> registered participants with team_name, present, marked_at
+router.get('/:id/attendance', authenticate, requireRole('organizer'), async (req, res, next) => {
+  try {
+    const eventId = parsePositiveInt(req.params.id, 'event id');
+    await requireEventOwner(eventId, req.user.id, 'view attendance');
+    const rows = await fetchEventAttendance(eventId);
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/events/:id/attendance.csv (owner)
+router.get('/:id/attendance.csv', authenticate, requireRole('organizer'), async (req, res, next) => {
+  try {
+    const eventId = parsePositiveInt(req.params.id, 'event id');
+    await requireEventOwner(eventId, req.user.id, 'export attendance');
+    const rows = await fetchEventAttendance(eventId);
+
+    const escapeCsv = (val) => {
+      const str = val === null || val === undefined ? '' : String(val);
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
+    const header = ['name', 'email', 'ktu_id', 'team_name', 'present', 'marked_at'].join(',');
+    const lines = rows.map((row) =>
+      [
+        escapeCsv(row.name),
+        escapeCsv(row.email),
+        escapeCsv(row.ktu_id),
+        escapeCsv(row.team_name),
+        row.present ? 'true' : 'false',
+        escapeCsv(row.marked_at ? new Date(row.marked_at).toISOString() : ''),
+      ].join(',')
+    );
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="attendance-event-${eventId}.csv"`);
+    res.send([header, ...lines].join('\n'));
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;

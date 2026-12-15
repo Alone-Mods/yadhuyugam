@@ -131,3 +131,48 @@ export function isRegistrationClosed(event) {
   if (!event.registration_deadline) return false;
   return new Date(event.registration_deadline) < new Date();
 }
+
+export function openAttendanceSession(eventId) {
+  return request(`/api/events/${eventId}/attendance`, {
+    method: 'PUT',
+  });
+}
+
+export function updateAttendanceStatus(eventId, isOpen) {
+  return request(`/api/events/${eventId}/attendance`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_open: isOpen }),
+  });
+}
+
+export function getEventAttendance(eventId) {
+  return request(`/api/events/${eventId}/attendance`);
+}
+
+export async function downloadAttendanceCsv(eventId) {
+  const token = localStorage.getItem('token');
+  const res = await fetch(`${API_BASE}/api/events/${eventId}/attendance.csv`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.error || `Failed to download CSV (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `attendance-event-${eventId}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export function getAttendanceByToken(token) {
+  return request(`/api/attend/${encodeURIComponent(token)}`);
+}
+
+export function markAttendanceByToken(token) {
+  return request(`/api/attend/${encodeURIComponent(token)}`, {
+    method: 'POST',
+  });
+}

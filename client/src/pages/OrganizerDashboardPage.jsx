@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Calendar, ImagePlus, MapPin, Plus, Users, X } from 'lucide-react';
+import { Calendar, Download, ImagePlus, MapPin, Plus, QrCode, Users, X } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   createEvent,
+  downloadAttendanceCsv,
   formatEventDate,
   getAssetUrl,
+  getEventAttendance,
   getEventParticipants,
   getMyEvents,
   getRegisteredCount,
+  openAttendanceSession,
+  updateAttendanceStatus,
   updateEvent,
   uploadEventBanner,
 } from '../api';
@@ -52,6 +57,10 @@ export default function OrganizerDashboardPage() {
   const [participantsModal, setParticipantsModal] = useState(null);
   const [participantsLoading, setParticipantsLoading] = useState(false);
 
+  const [attendanceModal, setAttendanceModal] = useState(null);
+  const [attendanceList, setAttendanceList] = useState([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+
   async function loadMyEvents() {
     setLoading(true);
     setError('');
@@ -68,6 +77,63 @@ export default function OrganizerDashboardPage() {
   useEffect(() => {
     loadMyEvents();
   }, []);
+
+  useEffect(() => {
+    if (!attendanceModal?.event?.id) return undefined;
+    const eventId = attendanceModal.event.id;
+    const interval = setInterval(async () => {
+      try {
+        const list = await getEventAttendance(eventId);
+        setAttendanceList(Array.isArray(list) ? list : []);
+      } catch {
+        // Ignore silent background polling errors
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [attendanceModal?.event?.id]);
+
+  async function handleOpenAttendanceModal(event) {
+    setAttendanceModal({ event, session: null });
+    setAttendanceList([]);
+    setAttendanceLoading(true);
+    setError('');
+    try {
+      const [session, list] = await Promise.all([
+        openAttendanceSession(event.id),
+        getEventAttendance(event.id),
+      ]);
+      setAttendanceModal({ event, session });
+      setAttendanceList(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setError(err.message);
+      setAttendanceModal(null);
+    } finally {
+      setAttendanceLoading(false);
+    }
+  }
+
+  async function handleToggleAttendanceSession(isOpen) {
+    if (!attendanceModal?.event?.id) return;
+    setError('');
+    try {
+      const updated = attendanceModal.session
+        ? await updateAttendanceStatus(attendanceModal.event.id, isOpen)
+        : await openAttendanceSession(attendanceModal.event.id);
+      setAttendanceModal((prev) => (prev ? { ...prev, session: updated } : null));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleDownloadCsv() {
+    if (!attendanceModal?.event?.id) return;
+    setError('');
+    try {
+      await downloadAttendanceCsv(attendanceModal.event.id);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   function defaultFutureDates() {
     const start = new Date();
@@ -546,6 +612,7 @@ export default function OrganizerDashboardPage() {
         <div className="space-y-3">
           {events.map((event) => {
             const registered = getRegisteredCount(event);
+            const hasStarted = new Date(event.date) <= new Date();
             return (
               <div
                 key={event.id}
@@ -615,6 +682,15 @@ export default function OrganizerDashboardPage() {
                     className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 dark:hover:bg-indigo-900 cursor-pointer"
                   >
                     Participants
+                  </button>
+                  <button
+                    onClick={() => handleOpenAttendanceModal(event)}
+                    disabled={!hasStarted}
+                    title={hasStarted ? 'Open QR Attendance' : `Available at ${formatEventDate(event.date)}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-900 cursor-pointer"
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    <span>{hasStarted ? 'Attendance' : 'QR Locked'}</span>
                   </button>
                 </div>
               </div>
@@ -703,6 +779,186 @@ export default function OrganizerDashboardPage() {
           </div>
         </div>
       )}
+
+      {attendanceModal && (() => {
+        const presentCount = attendanceList.filter((p) => p.present).length;
+        const absentCount = attendanceList.length - presentCount;
+        const publicBase = import.meta.env.VITE_PUBLIC_URL || window.location.origin;
+        const attendUrl = attendanceModal.session?.token
+          ? `${publicBase}/attend/${attendanceModal.session.token}`
+          : '';
+
+        const isTeam = attendanceModal.event.event_type === 'team' || attendanceModal.event.is_group;
+        const grouped = isTeam
+          ? attendanceList.reduce((acc, item) => {
+              const key = item.team_name || 'No Team';
+              if (!acc[key]) acc[key] = [];
+              acc[key].push(item);
+              return acc;
+            }, {})
+          : null;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+            <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-lg dark:border dark:border-slate-800 dark:bg-slate-900">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    QR Attendance
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {attendanceModal.event.title}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setAttendanceModal(null)}
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {attendanceLoading ? (
+                <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                  Loading attendance...
+                </p>
+              ) : (
+                <div className="space-y-5">
+                  <div className="flex flex-col items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:flex-row dark:border-slate-800 dark:bg-slate-950">
+                    {attendUrl && (
+                      <div className="rounded-lg bg-white p-3 shadow-xs">
+                        <QRCodeSVG value={attendUrl} size={140} />
+                      </div>
+                    )}
+                    <div className="flex-1 space-y-3 text-center sm:text-left">
+                      <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            attendanceModal.session?.is_open
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                          }`}
+                        >
+                          {attendanceModal.session?.is_open ? 'Attendance Open' : 'Attendance Closed'}
+                        </span>
+                        <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                          Present: {presentCount}
+                        </span>
+                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          Absent: {absentCount}
+                        </span>
+                      </div>
+
+                      {attendUrl && (
+                        <p className="break-all text-xs text-slate-600 dark:text-slate-400">
+                          Link:{' '}
+                          <a
+                            href={attendUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-indigo-600 hover:underline dark:text-indigo-400"
+                          >
+                            {attendUrl}
+                          </a>
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAttendanceSession(true)}
+                          disabled={attendanceModal.session?.is_open}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                        >
+                          Open attendance
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAttendanceSession(false)}
+                          disabled={!attendanceModal.session?.is_open}
+                          className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300 cursor-pointer"
+                        >
+                          Close
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadCsv}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>CSV</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {attendanceList.length === 0 ? (
+                    <p className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
+                      No participants registered yet.
+                    </p>
+                  ) : grouped ? (
+                    <div className="space-y-4">
+                      {Object.entries(grouped).map(([team, members]) => (
+                        <div
+                          key={team}
+                          className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
+                        >
+                          <h3 className="mb-2 text-xs font-bold tracking-wide text-indigo-600 uppercase dark:text-indigo-400">
+                            Team: {team} ({members.filter((m) => m.present).length}/{members.length})
+                          </h3>
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {members.map((m, i) => (
+                              <div key={`${m.email}-${i}`} className="flex items-center justify-between py-2 text-sm">
+                                <div>
+                                  <p className="font-medium text-slate-900 dark:text-slate-100">{m.name}</p>
+                                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    {[m.email, m.ktu_id].filter(Boolean).join(' • ')}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                    m.present
+                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {m.present ? 'Present' : 'Absent'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {attendanceList.map((m, i) => (
+                        <div key={`${m.email}-${i}`} className="flex items-center justify-between py-2.5 text-sm">
+                          <div>
+                            <p className="font-medium text-slate-900 dark:text-slate-100">{m.name}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {[m.email, m.ktu_id].filter(Boolean).join(' • ')}
+                            </p>
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              m.present
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            }`}
+                          >
+                            {m.present ? 'Present' : 'Absent'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

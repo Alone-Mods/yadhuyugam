@@ -8,6 +8,7 @@ import RegisterPage from './pages/RegisterPage';
 import MyRegistrationsPage from './pages/MyRegistrationsPage';
 import OrganizerDashboardPage from './pages/OrganizerDashboardPage';
 import ProfilePage from './pages/ProfilePage';
+import AttendPage from './pages/AttendPage';
 
 function RequireAuth({ children }) {
   const { user } = useAuth();
@@ -58,6 +59,7 @@ export default function App() {
                   </RequireAuth>
                 }
               />
+              <Route path="/attend/:token" element={<AttendPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>

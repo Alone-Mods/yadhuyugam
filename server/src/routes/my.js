@@ -68,10 +68,12 @@ router.get('/registrations', authenticate, requireRole('participant'), async (re
          my_reg.team_name,
          my_reg.student_id,
          my_reg.created_at AS registered_at,
-         COUNT(all_reg.id)::int AS "registeredCount"
+         BOOL_OR(a.id IS NOT NULL) AS attended,
+         COUNT(DISTINCT all_reg.id)::int AS "registeredCount"
        FROM registrations my_reg
        JOIN events e ON e.id = my_reg.event_id
        LEFT JOIN registrations all_reg ON all_reg.event_id = e.id
+       LEFT JOIN attendance a ON a.event_id = e.id AND a.user_id = my_reg.user_id
        WHERE my_reg.user_id = $1
        GROUP BY e.id, my_reg.team_name, my_reg.student_id, my_reg.created_at
        ORDER BY e.date ASC, e.id ASC`,
