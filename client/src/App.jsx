@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Ticket } from 'lucide-react';
 import { AuthProvider, useAuth } from './AuthContext';
 import Navbar from './components/Navbar';
 import EventsPage from './pages/EventsPage';
@@ -23,46 +24,92 @@ function RequireRole({ role, children }) {
   return children;
 }
 
+function Footer() {
+  return (
+    <footer className="footer">
+      <div className="container footer-inner">
+        <Link to="/" className="brand">
+          <span className="brand-mark">
+            <Ticket size={15} />
+          </span>
+          <span>EventHub</span>
+        </Link>
+        <span>Discover your next campus experience.</span>
+        <span>© {new Date().getFullYear()} EventHub</span>
+      </div>
+    </footer>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+        <div className="app-shell">
           <Navbar />
-          <main className="mx-auto max-w-5xl px-4 py-8">
-            <Routes>
-              <Route path="/" element={<EventsPage />} />
-              <Route path="/events/:id" element={<EventDetailPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route
-                path="/my-registrations"
-                element={
-                  <RequireRole role="participant">
-                    <MyRegistrationsPage />
-                  </RequireRole>
-                }
-              />
-              <Route
-                path="/organizer"
-                element={
-                  <RequireRole role="organizer">
-                    <OrganizerDashboardPage />
-                  </RequireRole>
-                }
-              />
-              <Route
-                path="/profile"
-                element={
-                  <RequireAuth>
-                    <ProfilePage />
-                  </RequireAuth>
-                }
-              />
-              <Route path="/attend/:token" element={<AttendPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
+          <Routes>
+            <Route path="/" element={<EventsPage />} />
+            <Route
+              path="/events/:id"
+              element={
+                <main>
+                  <div className="container">
+                    <EventDetailPage />
+                  </div>
+                </main>
+              }
+            />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/my-registrations"
+              element={
+                <RequireRole role="participant">
+                  <main>
+                    <div className="container">
+                      <MyRegistrationsPage />
+                    </div>
+                  </main>
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/organizer"
+              element={
+                <RequireRole role="organizer">
+                  <main>
+                    <div className="container">
+                      <OrganizerDashboardPage />
+                    </div>
+                  </main>
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <RequireAuth>
+                  <main>
+                    <div className="container">
+                      <ProfilePage />
+                    </div>
+                  </main>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/attend/:token"
+              element={
+                <main>
+                  <div className="container">
+                    <AttendPage />
+                  </div>
+                </main>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+          <Footer />
         </div>
       </BrowserRouter>
     </AuthProvider>

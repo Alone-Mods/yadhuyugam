@@ -1,125 +1,209 @@
 import { useEffect, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, CalendarDays, Search } from 'lucide-react';
 import { getEvents, isEventEnded } from '../api';
+import { useAuth } from '../AuthContext';
 import EventCard from '../components/EventCard';
 
+const CATEGORIES = [
+  'All categories',
+  'General',
+  'Hackathon',
+  'Workshop',
+  'CTF',
+  'Tech Talk',
+  'Cultural',
+  'Ceremony',
+];
+
 export default function EventsPage() {
+  const { user } = useAuth();
   const [events, setEvents] = useState([]);
   const [search, setSearch] = useState('');
+  const [activeSearch, setActiveSearch] = useState('');
+  const [category, setCategory] = useState('All categories');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  async function loadEvents(query = '') {
-    setLoading(true);
-    setError('');
+  async function loadEvents(query = '', { silent = false } = {}) {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
       const data = await getEvents(query);
       setEvents(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err.message);
+      if (!silent) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadEvents('');
-  }, []);
+    loadEvents(activeSearch);
+    const interval = setInterval(() => {
+      loadEvents(activeSearch, { silent: true });
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [activeSearch]);
 
   function handleSearch(e) {
     e.preventDefault();
-    loadEvents(search);
+    setActiveSearch(search);
   }
 
-  const upcomingEvents = events.filter((ev) => !isEventEnded(ev));
-  const pastEvents = events.filter((ev) => isEventEnded(ev));
+  const matchesFilter = (ev) => {
+    const q = search.trim().toLowerCase();
+    const matchesText =
+      !q ||
+      `${ev.title} ${ev.venue} ${ev.description || ''}`.toLowerCase().includes(q);
+    const matchesCategory =
+      category === 'All categories' || (ev.category || 'General') === category;
+    return matchesText && matchesCategory;
+  };
+
+  const upcomingEvents = events.filter((ev) => !isEventEnded(ev) && matchesFilter(ev));
+  const pastEvents = events.filter((ev) => isEventEnded(ev) && matchesFilter(ev));
 
   return (
-    <div>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Events</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Discover upcoming events and browse past events.
-          </p>
-        </div>
+    <main>
+      <div className="container">
+        <section className="hero">
+          <div className="hero-content">
+            <div className="eyebrow">Your campus, in motion</div>
+            <h1>
+              Find your next
+              <br />
+              big moment.
+            </h1>
+            <p>
+              Hackathons, workshops, talks and campus experiences — all in one place.
+              Discover what&apos;s happening and save your spot.
+            </p>
+            <div className="hero-actions">
+              <a href="#upcoming" className="btn btn-primary">
+                Explore events <ArrowRight size={15} />
+              </a>
+              {!user ? (
+                <Link to="/register" className="btn btn-secondary">
+                  Join EventHub
+                </Link>
+              ) : user.role === 'organizer' ? (
+                <Link to="/organizer" className="btn btn-secondary">
+                  Organizer Dashboard
+                </Link>
+              ) : (
+                <Link to="/my-registrations" className="btn btn-secondary">
+                  My Registrations
+                </Link>
+              )}
+            </div>
+          </div>
+        </section>
 
-        <form onSubmit={handleSearch} className="flex w-full max-w-sm gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
+        <form onSubmit={handleSearch} className="search-row">
+          <div className="searchbox">
+            <Search size={17} />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by title or venue..."
-              className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500"
+              placeholder="Search by title, venue or keyword..."
+              aria-label="Search events"
             />
           </div>
-          <button
-            type="submit"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer"
+          <select
+            className="select"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            aria-label="Filter category"
           >
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+          <button type="submit" className="btn btn-primary">
             Search
           </button>
         </form>
-      </div>
 
-      {error && (
-        <div className="mb-4 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-          {error}
-        </div>
-      )}
+        {error && (
+          <div className="alert-error" style={{ marginTop: 16 }}>
+            {error}
+          </div>
+        )}
 
-      {loading ? (
-        <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">Loading events...</div>
-      ) : events.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white py-12 text-center dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-sm text-slate-600 dark:text-slate-400">No published events found.</p>
-          {search && (
-            <button
-              onClick={() => {
-                setSearch('');
-                loadEvents('');
-              }}
-              className="mt-2 text-sm font-medium text-indigo-600 hover:underline cursor-pointer"
-            >
-              Clear search
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-10">
-          <section>
-            <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Upcoming Events ({upcomingEvents.length})
-            </h2>
-            {upcomingEvents.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-300 bg-white py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
-                No upcoming events right now.
-              </p>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {upcomingEvents.map((event) => (
-                  <EventCard key={event.id} event={event} />
-                ))}
+        {loading ? (
+          <div className="empty-state" style={{ marginTop: 24 }}>
+            <CalendarDays size={28} />
+            <h3>Loading events...</h3>
+            <p>Fetching the latest campus schedule.</p>
+          </div>
+        ) : (
+          <>
+            <section id="upcoming">
+              <div className="section-head">
+                <div>
+                  <div className="eyebrow">Make it count</div>
+                  <h2 className="section-title">Upcoming events</h2>
+                  <p className="section-note">{upcomingEvents.length} events ready to explore</p>
+                </div>
+                <span className="tag tag-green">
+                  <span>●</span> Open for discovery
+                </span>
               </div>
-            )}
-          </section>
 
-          {pastEvents.length > 0 && (
-            <section>
-              <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Past Events ({pastEvents.length})
-              </h2>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {pastEvents.map((event) => (
-                  <EventCard key={event.id} event={event} />
-                ))}
-              </div>
+              {upcomingEvents.length === 0 ? (
+                <div className="empty-state">
+                  <CalendarDays size={28} />
+                  <h3>No upcoming events found</h3>
+                  <p>Try another search or category filter.</p>
+                  {(search || category !== 'All categories') && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ marginTop: 12 }}
+                      onClick={() => {
+                        setSearch('');
+                        setActiveSearch('');
+                        setCategory('All categories');
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="event-grid">
+                  {upcomingEvents.map((event) => (
+                    <EventCard key={event.id} event={event} />
+                  ))}
+                </div>
+              )}
             </section>
-          )}
-        </div>
-      )}
-    </div>
+
+            {pastEvents.length > 0 && (
+              <section>
+                <div className="section-head">
+                  <div>
+                    <div className="eyebrow">The highlights</div>
+                    <h2 className="section-title">Past events</h2>
+                    <p className="section-note">A look back at what happened on campus.</p>
+                  </div>
+                </div>
+                <div className="event-grid">
+                  {pastEvents.map((event) => (
+                    <EventCard key={event.id} event={event} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </main>
   );
 }

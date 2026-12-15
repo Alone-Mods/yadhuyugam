@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Ticket } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 
 export default function LoginPage() {
@@ -32,56 +33,69 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      <h1 className="mb-1 text-2xl font-bold text-slate-900 dark:text-slate-100">Welcome back</h1>
-      <p className="mb-6 text-sm text-slate-600 dark:text-slate-400">Sign in to manage or register for events.</p>
-
-      {error && (
-        <div className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-          {error}
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Password</label>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-lg bg-indigo-600 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
-        >
-          {loading ? 'Signing in...' : 'Sign In'}
-        </button>
-      </form>
-
-      <p className="mt-4 text-center text-sm text-slate-600 dark:text-slate-400">
-        Don&apos;t have an account?{' '}
-        <Link to="/register" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
-          Sign up
+    <div className="auth-wrap">
+      <div className="auth-card">
+        <Link to="/" className="brand" style={{ color: 'var(--text)' }}>
+          <span className="brand-mark" style={{ background: 'var(--primary)', color: '#fff' }}>
+            <Ticket size={18} />
+          </span>
+          <span>EventHub</span>
         </Link>
-      </p>
+
+        <div className="eyebrow" style={{ marginTop: 24 }}>
+          Welcome back
+        </div>
+        <h1>Sign in to EventHub</h1>
+        <p>Pick up where your campus life left off.</p>
+
+        {error && (
+          <div className="alert-error" style={{ marginBottom: 16 }}>
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit}>
+          <div className="form-grid">
+            <div className="field full">
+              <label>Email address</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@college.edu"
+              />
+            </div>
+
+            <div className="field full">
+              <label>Password</label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="btn btn-primary"
+            style={{ width: '100%', marginTop: 18 }}
+          >
+            {loading ? 'Signing in...' : 'Sign in'} <ArrowRight size={14} />
+          </button>
+        </form>
+
+        <div className="auth-footer">
+          Don&apos;t have an account?{' '}
+          <Link to={redirectTo ? `/register?redirect=${encodeURIComponent(redirectTo)}` : '/register'}>
+            Create one
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { CalendarDays, LogOut, Moon, Sun, User } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Menu, Moon, Sun, Ticket, X } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark');
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -15,80 +17,113 @@ export default function Navbar() {
 
   function handleLogout() {
     logout();
+    setOpen(false);
     navigate('/login');
   }
 
+  const initials = user?.name
+    ? user.name
+        .split(' ')
+        .map((x) => x[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'U';
+
   return (
-    <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <Link to="/" className="flex items-center gap-2 text-lg font-bold text-indigo-600 dark:text-indigo-400">
-          <CalendarDays className="h-5 w-5" />
+    <header className="topbar">
+      <div className="container nav-inner">
+        <Link to="/" className="brand" onClick={() => setOpen(false)}>
+          <span className="brand-mark">
+            <Ticket size={18} />
+          </span>
           <span>EventHub</span>
         </Link>
 
-        <nav className="flex flex-wrap items-center gap-3 text-sm font-medium sm:gap-4">
-          <Link to="/" className="text-slate-700 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400">
+        <nav className={`nav-links ${open ? 'open' : ''}`}>
+          <Link
+            to="/"
+            className={location.pathname === '/' ? 'active' : ''}
+            onClick={() => setOpen(false)}
+          >
             Events
           </Link>
 
           {user?.role === 'participant' && (
-            <Link to="/my-registrations" className="text-slate-700 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400">
+            <Link
+              to="/my-registrations"
+              className={location.pathname.startsWith('/my-registrations') ? 'active' : ''}
+              onClick={() => setOpen(false)}
+            >
               My Registrations
             </Link>
           )}
 
           {user?.role === 'organizer' && (
-            <Link to="/organizer" className="text-slate-700 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400">
+            <Link
+              to="/organizer"
+              className={location.pathname.startsWith('/organizer') ? 'active' : ''}
+              onClick={() => setOpen(false)}
+            >
               Organizer Dashboard
             </Link>
           )}
 
+          {user && open && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="btn btn-secondary btn-sm"
+              style={{ alignSelf: 'flex-start' }}
+            >
+              Logout
+            </button>
+          )}
+        </nav>
+
+        <div className="nav-actions">
           <button
             type="button"
+            className="icon-btn"
             onClick={() => setDark((prev) => !prev)}
-            aria-label="Toggle dark mode"
-            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+            aria-label="Toggle theme"
           >
-            {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {dark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
 
           {user ? (
-            <div className="flex items-center gap-3 border-l border-slate-200 pl-2 dark:border-slate-700">
-              <Link
-                to="/profile"
-                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                <User className="h-4 w-4 text-indigo-500" />
-                <span>{user.name}</span>
-                <span className="hidden rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 capitalize sm:inline dark:bg-indigo-950 dark:text-indigo-300">
-                  {user.role}
+            <>
+              <Link to="/profile" className="user-pill" title="View Profile">
+                <span className="avatar">{initials}</span>
+                <span className="user-meta">
+                  <strong>{user.name}</strong>
+                  <small style={{ textTransform: 'capitalize' }}>{user.role}</small>
                 </span>
               </Link>
-              <button
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Logout</span>
+              <button type="button" className="btn btn-ghost btn-sm logout" onClick={handleLogout}>
+                Logout
               </button>
-            </div>
+            </>
           ) : (
-            <div className="flex items-center gap-2">
-              <Link
-                to="/login"
-                className="rounded-lg px-3 py-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                Login
+            <>
+              <Link className="btn btn-secondary btn-sm" to="/login">
+                Log in
               </Link>
-              <Link
-                to="/register"
-                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700"
-              >
-                Sign Up
+              <Link className="btn btn-primary btn-sm" to="/register">
+                Sign up
               </Link>
-            </div>
+            </>
           )}
-        </nav>
+
+          <button
+            type="button"
+            className="icon-btn mobile-menu"
+            onClick={() => setOpen((prev) => !prev)}
+            aria-label="Open menu"
+          >
+            {open ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </div>
       </div>
     </header>
   );

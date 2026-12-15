@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Calendar, Clock, MapPin, Users } from 'lucide-react';
+import { ArrowRight, CalendarDays, MapPin, Users } from 'lucide-react';
 import {
   formatEventDate,
   getAssetUrl,
@@ -7,6 +7,30 @@ import {
   isEventEnded,
   isRegistrationClosed,
 } from '../api';
+
+function posterGradient(category) {
+  return (
+    {
+      Hackathon: 'linear-gradient(145deg,#142b46,#52677f)',
+      CTF: 'linear-gradient(145deg,#101f33,#3e526a)',
+      Workshop: 'linear-gradient(145deg,#263d57,#71859b)',
+      Cultural: 'linear-gradient(145deg,#26384b,#64768a)',
+      'Tech Talk': 'linear-gradient(145deg,#172b43,#536b84)',
+    }[category] || 'linear-gradient(145deg,#142b46,#657b94)'
+  );
+}
+
+function categorySymbol(category) {
+  return (
+    {
+      Hackathon: '⌘',
+      CTF: '⌖',
+      Workshop: '✳',
+      'Tech Talk': '◉',
+      Cultural: '♫',
+    }[category] || '✦'
+  );
+}
 
 export default function EventCard({ event }) {
   const registered = getRegisteredCount(event);
@@ -16,102 +40,80 @@ export default function EventCard({ event }) {
   const isEnded = isEventEnded(event);
   const isRegClosed = isRegistrationClosed(event);
   const posterSrc = getAssetUrl(event.banner_url);
+  const category = event.category || 'General';
 
   return (
-    <Link
-      to={`/events/${event.id}`}
-      className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-500"
-    >
-      <div>
-        {posterSrc ? (
-          <div className="flex h-56 w-full items-center justify-center bg-slate-100 p-2 dark:bg-slate-950">
-            <img
-              src={posterSrc}
-              alt={event.title}
-              className="max-h-full max-w-full rounded-lg object-contain"
-            />
-          </div>
-        ) : (
-          <div className="flex h-20 items-end bg-gradient-to-r from-indigo-600 to-violet-600 px-5 pb-3">
-            <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium text-white backdrop-blur-xs">
-              {event.category || 'General'}
-            </span>
-          </div>
-        )}
-
-        <div className="p-5 pb-0">
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <h2 className="line-clamp-1 text-lg font-semibold text-slate-900 dark:text-slate-100">
-              {event.title}
-            </h2>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                {event.event_type === 'team'
-                  ? `Team (${event.min_team_size}-${event.max_team_size})`
-                  : 'Solo'}
+    <article className="event-card">
+      <Link to={`/events/${event.id}`}>
+        <div className="poster">
+          {posterSrc ? (
+            <img src={posterSrc} alt={`${event.title} poster`} />
+          ) : (
+            <div className="poster-placeholder" style={{ background: posterGradient(category) }}>
+              <span className="poster-symbol">{categorySymbol(category)}</span>
+              <strong>{event.title}</strong>
+              <span style={{ fontSize: 10, opacity: 0.8, letterSpacing: 1 }}>
+                {category.toUpperCase()} · EVENTHUB
               </span>
-              {isEnded && (
-                <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  {event.status === 'ended' ? 'Ended' : 'Past'}
-                </span>
-              )}
-              {isRegClosed && (
-                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                  Reg. Closed
-                </span>
-              )}
-              {event.status === 'draft' && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                  Draft
-                </span>
-              )}
             </div>
-          </div>
-
-          {posterSrc && event.category && (
-            <span className="mb-2 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              {event.category}
-            </span>
           )}
-
-          <p className="mb-4 line-clamp-2 text-sm text-slate-600 dark:text-slate-400">
-            {event.description || 'No description provided.'}
-          </p>
+          <span className="poster-chip">{category}</span>
         </div>
-      </div>
+      </Link>
 
-      <div className="mx-5 mb-5 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-4 w-4 text-indigo-500" />
-          <span>
-            {formatEventDate(event.date)}
-            {event.end_date ? ` – ${formatEventDate(event.end_date)}` : ''}
+      <div className="card-body">
+        <div className="badge-row">
+          <span className="tag tag-blue">
+            {event.event_type === 'team'
+              ? `Team ${event.min_team_size}–${event.max_team_size}`
+              : 'Solo'}
           </span>
+          <span className="tag">{category}</span>
+          {isEnded && (
+            <span className="tag">{event.status === 'ended' ? 'Ended' : 'Past'}</span>
+          )}
+          {!isEnded && isRegClosed && <span className="tag tag-amber">Reg. closed</span>}
+          {event.status === 'draft' && <span className="tag tag-amber">Draft</span>}
         </div>
-        {event.registration_deadline && (
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-amber-500" />
-            <span>Register by {formatEventDate(event.registration_deadline)}</span>
+
+        <Link to={`/events/${event.id}`}>
+          <h3>{event.title}</h3>
+        </Link>
+
+        <p className="event-desc">{event.description || 'No description provided.'}</p>
+
+        <div className="meta-list">
+          <div className="meta-item">
+            <CalendarDays size={13} />
+            <span>{formatEventDate(event.date)}</span>
           </div>
-        )}
-        <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-indigo-500" />
-          <span className="line-clamp-1">{event.venue}</span>
-        </div>
-        <div className="flex items-center justify-between pt-1">
-          <span className="flex items-center gap-1.5">
-            <Users className="h-4 w-4 text-indigo-500" />
+          <div className="meta-item">
+            <MapPin size={13} />
+            <span>{event.venue}</span>
+          </div>
+          <div className="meta-item">
+            <Users size={13} />
             <span>
-              {registered} / {capacity} registered
+              {registered}/{capacity} registered · {isFull ? 'Full' : `${spotsLeft} spots left`}
             </span>
+          </div>
+        </div>
+
+        <div className="card-footer">
+          <span className="spots">
+            {event.registration_deadline ? (
+              <>
+                Register by <strong>{formatEventDate(event.registration_deadline)}</strong>
+              </>
+            ) : (
+              <strong>{isFull ? 'Waitlist closed' : `${spotsLeft} spots left`}</strong>
+            )}
           </span>
-          <span
-            className={`font-medium ${isFull ? 'text-rose-600' : 'text-emerald-600'}`}
-          >
-            {isFull ? 'Full' : `${spotsLeft} spots left`}
-          </span>
+          <Link to={`/events/${event.id}`} className="btn btn-secondary btn-sm">
+            View event <ArrowRight size={13} />
+          </Link>
         </div>
       </div>
-    </Link>
+    </article>
   );
 }
