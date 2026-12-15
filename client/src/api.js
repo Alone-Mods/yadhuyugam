@@ -176,3 +176,13 @@ export function markAttendanceByToken(token) {
     method: 'POST',
   });
 }
+
+export function issueEventCertificates(eventId) {
+  return request(`/api/events/${eventId}/certificates`, {
+    method: 'POST',
+  });
+}
+
+export function getMyCertificates() {
+  return request('/api/my/certificates');
+}

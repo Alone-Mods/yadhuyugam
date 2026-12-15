@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, MapPin } from 'lucide-react';
-import { cancelRegistration, formatEventDate, getMyRegistrations } from '../api';
+import { Award, Calendar, MapPin } from 'lucide-react';
+import {
+  cancelRegistration,
+  formatEventDate,
+  getMyCertificates,
+  getMyRegistrations,
+} from '../api';
+import CertificateModal from '../components/CertificateModal';
 
 export default function MyRegistrationsPage() {
   const [events, setEvents] = useState([]);
+  const [certByEvent, setCertByEvent] = useState({});
+  const [selectedCert, setSelectedCert] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -12,8 +20,18 @@ export default function MyRegistrationsPage() {
     setLoading(true);
     setError('');
     try {
-      const data = await getMyRegistrations();
+      const [data, certs] = await Promise.all([
+        getMyRegistrations(),
+        getMyCertificates(),
+      ]);
       setEvents(Array.isArray(data) ? data : []);
+      const map = {};
+      if (Array.isArray(certs)) {
+        for (const c of certs) {
+          map[c.event_id] = c;
+        }
+      }
+      setCertByEvent(map);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -96,6 +114,16 @@ export default function MyRegistrationsPage() {
               </div>
 
               <div className="flex items-center gap-2">
+                {certByEvent[event.id] && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCert(certByEvent[event.id])}
+                    className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 cursor-pointer"
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                    <span>Certificate</span>
+                  </button>
+                )}
                 <Link
                   to={`/events/${event.id}`}
                   className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -113,6 +141,11 @@ export default function MyRegistrationsPage() {
           ))}
         </div>
       )}
+
+      <CertificateModal
+        certificate={selectedCert}
+        onClose={() => setSelectedCert(null)}
+      />
     </div>
   );
 }

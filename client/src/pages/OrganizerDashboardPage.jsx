@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Download, ImagePlus, MapPin, Plus, QrCode, Users, X } from 'lucide-react';
+import { Award, Calendar, Download, ImagePlus, MapPin, Plus, QrCode, Users, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   createEvent,
@@ -10,6 +10,8 @@ import {
   getEventParticipants,
   getMyEvents,
   getRegisteredCount,
+  isEventEnded,
+  issueEventCertificates,
   openAttendanceSession,
   updateAttendanceStatus,
   updateEvent,
@@ -47,6 +49,7 @@ export default function OrganizerDashboardPage() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [certMessage, setCertMessage] = useState('');
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -295,9 +298,33 @@ export default function OrganizerDashboardPage() {
 
   async function handleEndEvent(event) {
     setError('');
+    setCertMessage('');
     try {
       await updateEvent(event.id, { status: 'ended' });
       await loadMyEvents();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleIssueCertificates(event) {
+    setError('');
+    setCertMessage('');
+    try {
+      const res = await issueEventCertificates(event.id);
+      if (res.issuedCount > 0) {
+        setCertMessage(
+          `Issued ${res.issuedCount} certificate${res.issuedCount === 1 ? '' : 's'} for "${event.title}" (${res.totalCertified} total).`
+        );
+      } else {
+        setCertMessage(
+          `All present attendees for "${event.title}" already have certificates (${res.totalCertified} total).`
+        );
+      }
+      if (attendanceModal?.event?.id === event.id) {
+        const list = await getEventAttendance(event.id);
+        setAttendanceList(Array.isArray(list) ? list : []);
+      }
     } catch (err) {
       setError(err.message);
     }
@@ -338,6 +365,11 @@ export default function OrganizerDashboardPage() {
       {error && (
         <div className="mb-4 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">
           {error}
+        </div>
+      )}
+      {certMessage && (
+        <div className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+          {certMessage}
         </div>
       )}
 
@@ -704,6 +736,16 @@ export default function OrganizerDashboardPage() {
                     <QrCode className="h-3.5 w-3.5" />
                     <span>{hasStarted ? 'Attendance' : 'QR Locked'}</span>
                   </button>
+                  {isEventEnded(event) && (
+                    <button
+                      onClick={() => handleIssueCertificates(event)}
+                      title="Issue certificates to all present attendees"
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300 dark:hover:bg-amber-900 cursor-pointer"
+                    >
+                      <Award className="h-3.5 w-3.5" />
+                      <span>Issue Certificates</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -914,6 +956,16 @@ export default function OrganizerDashboardPage() {
                           <Download className="h-3.5 w-3.5" />
                           <span>CSV</span>
                         </button>
+                        {isEventEnded(attendanceModal.event) && (
+                          <button
+                            type="button"
+                            onClick={() => handleIssueCertificates(attendanceModal.event)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 cursor-pointer"
+                          >
+                            <Award className="h-3.5 w-3.5" />
+                            <span>Issue Certificates</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -941,15 +993,23 @@ export default function OrganizerDashboardPage() {
                                     {[m.email, m.ktu_id].filter(Boolean).join(' • ')}
                                   </p>
                                 </div>
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                    m.present
-                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                                  }`}
-                                >
-                                  {m.present ? 'Present' : 'Absent'}
-                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  {m.certified && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                      <Award className="h-3 w-3" />
+                                      Certified
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                      m.present
+                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                                    }`}
+                                  >
+                                    {m.present ? 'Present' : 'Absent'}
+                                  </span>
+                                </div>
                               </div>
                             ))}
                           </div>
@@ -966,15 +1026,23 @@ export default function OrganizerDashboardPage() {
                               {[m.email, m.ktu_id].filter(Boolean).join(' • ')}
                             </p>
                           </div>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              m.present
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                            }`}
-                          >
-                            {m.present ? 'Present' : 'Absent'}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {m.certified && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                <Award className="h-3 w-3" />
+                                Certified
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                m.present
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                              }`}
+                            >
+                              {m.present ? 'Present' : 'Absent'}
+                            </span>
+                          </div>
                         </div>
                       ))}
                     </div>

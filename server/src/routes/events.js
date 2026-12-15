@@ -655,7 +655,7 @@ router.get('/:id/participants', authenticate, requireRole('organizer'), async (r
 
 async function requireEventOwner(eventId, userId, actionText) {
   const eventResult = await db.query(
-    'SELECT id, organizer_id, date FROM events WHERE id = $1',
+    'SELECT id, organizer_id, date, end_date, status FROM events WHERE id = $1',
     [eventId]
   );
   const event = eventResult.rows[0];
@@ -676,10 +676,14 @@ async function fetchEventAttendance(eventId) {
        r.student_id AS ktu_id,
        r.team_name,
        (a.id IS NOT NULL) AS present,
-       a.marked_at
+       a.marked_at,
+       (c.id IS NOT NULL) AS certified,
+       c.certificate_code,
+       c.issued_at
      FROM registrations r
      JOIN users u ON u.id = r.user_id
      LEFT JOIN attendance a ON a.event_id = r.event_id AND a.user_id = r.user_id
+     LEFT JOIN certificates c ON c.event_id = r.event_id AND c.user_id = r.user_id
      WHERE r.event_id = $1
      ORDER BY r.team_name ASC NULLS LAST, name ASC`,
     [eventId]
@@ -787,6 +791,68 @@ router.get('/:id/attendance.csv', authenticate, requireRole('organizer'), async 
     res.send([header, ...lines].join('\n'));
   } catch (err) {
     next(err);
+  }
+});
+
+// POST /api/events/:id/certificates (owner) -> issue certificates to all present attendees
+router.post('/:id/certificates', authenticate, requireRole('organizer'), async (req, res, next) => {
+  const client = await db.getClient();
+  try {
+    const eventId = parsePositiveInt(req.params.id, 'event id');
+    const event = await requireEventOwner(eventId, req.user.id, 'issue certificates');
+
+    const now = new Date();
+    const effectiveEnd = event.end_date
+      ? new Date(event.end_date)
+      : new Date(new Date(event.date).setHours(23, 59, 59, 999));
+    const hasEnded = event.status === 'ended' || effectiveEnd < now;
+
+    if (!hasEnded) {
+      throw new HttpError(400, 'Certificates can only be issued after the event has ended');
+    }
+
+    const attendeesRes = await client.query(
+      'SELECT user_id FROM attendance WHERE event_id = $1',
+      [eventId]
+    );
+    if (attendeesRes.rows.length === 0) {
+      throw new HttpError(400, 'No present attendees found for this event');
+    }
+
+    await client.query('BEGIN');
+
+    const newlyIssued = [];
+    for (const row of attendeesRes.rows) {
+      const code = `CERT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const insertRes = await client.query(
+        `INSERT INTO certificates (event_id, user_id, certificate_code)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (event_id, user_id) DO NOTHING
+         RETURNING id, event_id, user_id, certificate_code, issued_at`,
+        [eventId, row.user_id, code]
+      );
+      if (insertRes.rows.length > 0) {
+        newlyIssued.push(insertRes.rows[0]);
+      }
+    }
+
+    const totalRes = await client.query(
+      'SELECT COUNT(*)::int AS total FROM certificates WHERE event_id = $1',
+      [eventId]
+    );
+
+    await client.query('COMMIT');
+
+    res.status(newlyIssued.length > 0 ? 201 : 200).json({
+      issuedCount: newlyIssued.length,
+      totalCertified: totalRes.rows[0].total,
+      certificates: newlyIssued,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(err);
+  } finally {
+    client.release();
   }
 });
 

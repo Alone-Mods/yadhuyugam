@@ -86,4 +86,38 @@ router.get('/registrations', authenticate, requireRole('participant'), async (re
   }
 });
 
+// GET /api/my/certificates -> certificates forwarded to the logged-in participant
+router.get('/certificates', authenticate, requireRole('participant'), async (req, res, next) => {
+  try {
+    const result = await db.query(
+      `SELECT
+         c.id,
+         c.certificate_code,
+         c.issued_at,
+         e.id AS event_id,
+         e.title AS event_title,
+         e.date AS event_date,
+         e.end_date AS event_end_date,
+         e.venue,
+         e.category,
+         org.name AS organizer_name,
+         COALESCE(r.participant_name, u.name) AS participant_name,
+         COALESCE(r.student_id, u.ktu_id) AS ktu_id,
+         r.team_name
+       FROM certificates c
+       JOIN events e ON e.id = c.event_id
+       JOIN users u ON u.id = c.user_id
+       LEFT JOIN users org ON org.id = e.organizer_id
+       LEFT JOIN registrations r ON r.event_id = e.id AND r.user_id = c.user_id
+       WHERE c.user_id = $1
+       ORDER BY c.issued_at DESC, c.id DESC`,
+      [req.user.id]
+    );
+
+    res.json(result.rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;

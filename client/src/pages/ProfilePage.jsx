@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Mail, MapPin, ShieldCheck, User } from 'lucide-react';
+import { Award, Calendar, Mail, MapPin, ShieldCheck, User } from 'lucide-react';
 import {
   formatEventDate,
+  getMyCertificates,
   getMyEvents,
   getMyRegistrations,
   getRegisteredCount,
   isEventEnded,
 } from '../api';
 import { useAuth } from '../AuthContext';
+import CertificateModal from '../components/CertificateModal';
 
 export default function ProfilePage() {
   const { user } = useAuth();
   const [items, setItems] = useState([]);
+  const [certificates, setCertificates] = useState([]);
+  const [selectedCert, setSelectedCert] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -22,9 +26,18 @@ export default function ProfilePage() {
       setLoading(true);
       setError('');
       try {
-        const data =
-          user.role === 'organizer' ? await getMyEvents() : await getMyRegistrations();
-        setItems(Array.isArray(data) ? data : []);
+        if (user.role === 'organizer') {
+          const data = await getMyEvents();
+          setItems(Array.isArray(data) ? data : []);
+          setCertificates([]);
+        } else {
+          const [regs, certs] = await Promise.all([
+            getMyRegistrations(),
+            getMyCertificates(),
+          ]);
+          setItems(Array.isArray(regs) ? regs : []);
+          setCertificates(Array.isArray(certs) ? certs : []);
+        }
       } catch (err) {
         setError(err.message);
       } finally {
@@ -85,12 +98,19 @@ export default function ProfilePage() {
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">Past Events</p>
             </div>
-            {isOrganizer && (
+            {isOrganizer ? (
               <div className="rounded-lg bg-slate-50 px-4 py-2 text-center dark:bg-slate-950">
                 <p className="text-lg font-bold text-amber-600 dark:text-amber-400">
                   {draftItems.length}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">Drafts</p>
+              </div>
+            ) : (
+              <div className="rounded-lg bg-slate-50 px-4 py-2 text-center dark:bg-slate-950">
+                <p className="text-lg font-bold text-amber-600 dark:text-amber-400">
+                  {certificates.length}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Certificates</p>
               </div>
             )}
           </div>
@@ -109,6 +129,50 @@ export default function ProfilePage() {
         </div>
       ) : (
         <div className="space-y-8">
+          {/* Certificates Section (Participants) */}
+          {!isOrganizer && (
+            <section>
+              <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-slate-900 dark:text-slate-100">
+                <Award className="h-5 w-5 text-amber-500" />
+                <span>My Certificates ({certificates.length})</span>
+              </h2>
+
+              {certificates.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+                  No certificates issued yet. Attend events via QR check-in to receive certificates here!
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {certificates.map((cert) => (
+                    <div
+                      key={cert.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4 dark:border-amber-900/50 dark:bg-amber-950/20"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">
+                          {cert.event_title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                          {formatEventDate(cert.event_date)} • {cert.venue}
+                        </p>
+                        <p className="mt-1 font-mono text-[11px] text-amber-700 dark:text-amber-400">
+                          {cert.certificate_code}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCert(cert)}
+                        className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 cursor-pointer"
+                      >
+                        View
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Upcoming Section */}
           <section>
             <div className="mb-3 flex items-center justify-between">
@@ -158,6 +222,11 @@ export default function ProfilePage() {
           </section>
         </div>
       )}
+
+      <CertificateModal
+        certificate={selectedCert}
+        onClose={() => setSelectedCert(null)}
+      />
     </div>
   );
 }
