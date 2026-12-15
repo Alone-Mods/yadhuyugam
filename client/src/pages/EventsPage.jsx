@@ -31,12 +31,21 @@ export default function EventsPage() {
     loadEvents(search);
   }
 
+  const now = new Date();
+  const isEventEnded = (ev) =>
+    ev.status === 'ended' ||
+    ((ev.end_date || ev.date) && new Date(ev.end_date || ev.date) < now);
+  const upcomingEvents = events.filter((ev) => !isEventEnded(ev));
+  const pastEvents = events.filter((ev) => isEventEnded(ev));
+
   return (
     <div>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Upcoming Events</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">Discover and register for published events.</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Events</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Discover upcoming events and browse past events.
+          </p>
         </div>
 
         <form onSubmit={handleSearch} className="flex w-full max-w-sm gap-2">
@@ -83,10 +92,36 @@ export default function EventsPage() {
           )}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {events.map((event) => (
-            <EventCard key={event.id} event={event} />
-          ))}
+        <div className="space-y-10">
+          <section>
+            <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
+              Upcoming Events ({upcomingEvents.length})
+            </h2>
+            {upcomingEvents.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 bg-white py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+                No upcoming events right now.
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {upcomingEvents.map((event) => (
+                  <EventCard key={event.id} event={event} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {pastEvents.length > 0 && (
+            <section>
+              <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
+                Past Events ({pastEvents.length})
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {pastEvents.map((event) => (
+                  <EventCard key={event.id} event={event} />
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </div>

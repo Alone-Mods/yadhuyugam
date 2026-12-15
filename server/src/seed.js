@@ -46,6 +46,8 @@ async function seed() {
         description: 'Form a team of 3 to 6 builders and ship a working prototype in 24 hours.',
         venue: 'Main Auditorium, Block A',
         date: '2026-12-20T09:00:00Z',
+        end_date: '2026-12-21T09:00:00Z',
+        registration_deadline: '2026-12-19T23:59:00Z',
         capacity: 30,
         status: 'published',
         event_type: 'team',
@@ -61,6 +63,8 @@ async function seed() {
         description: 'Hands-on solo session covering parameterized queries, bcrypt, and auth pitfalls.',
         venue: 'Cyber Lab 204',
         date: '2026-12-21T14:00:00Z',
+        end_date: '2026-12-21T17:00:00Z',
+        registration_deadline: '2026-12-21T12:00:00Z',
         capacity: 2,
         status: 'published',
         event_type: 'solo',
@@ -76,6 +80,8 @@ async function seed() {
         description: 'Team capture-the-flag competition. Teams of 3 to 5 members.',
         venue: 'Seminar Hall B',
         date: '2026-12-22T11:00:00Z',
+        end_date: '2026-12-22T16:00:00Z',
+        registration_deadline: '2026-12-21T23:59:00Z',
         capacity: 20,
         status: 'published',
         event_type: 'team',
@@ -91,6 +97,8 @@ async function seed() {
         description: 'Final project pitches and prize distribution.',
         venue: 'Main Auditorium, Block A',
         date: '2026-12-23T16:00:00Z',
+        end_date: '2026-12-23T19:00:00Z',
+        registration_deadline: '2026-12-23T15:00:00Z',
         capacity: 150,
         status: 'draft',
         event_type: 'solo',
@@ -107,11 +115,11 @@ async function seed() {
     for (const ev of events) {
       const evRes = await client.query(
         `INSERT INTO events (
-           organizer_id, title, description, venue, date, capacity, status,
-           event_type, min_team_size, max_team_size,
+           organizer_id, title, description, venue, date, end_date, registration_deadline,
+           capacity, status, event_type, min_team_size, max_team_size,
            category, rules, prizes, contact_info
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          RETURNING id, title, status, event_type`,
         [
           organizerId,
@@ -119,6 +127,8 @@ async function seed() {
           ev.description,
           ev.venue,
           ev.date,
+          ev.end_date,
+          ev.registration_deadline,
           ev.capacity,
           ev.status,
           ev.event_type,

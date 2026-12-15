@@ -14,6 +14,7 @@ const {
   requireNonEmptyString,
   parsePositiveInt,
   validateDate,
+  validateOptionalDate,
   validateStatus,
   validateEventType,
   normalizeStudentId,
@@ -123,12 +124,12 @@ function buildRegistrationRoster(event, body, user) {
   };
 }
 
-// GET /api/events?search= -> published events, each with registeredCount
+// GET /api/events?search= -> published & ended events, each with registeredCount
 router.get('/', async (req, res, next) => {
   try {
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
     const params = [];
-    let whereClause = "WHERE e.status = 'published'";
+    let whereClause = "WHERE e.status IN ('published', 'ended')";
 
     if (search.length > 0) {
       params.push(`%${search}%`);
@@ -143,6 +144,8 @@ router.get('/', async (req, res, next) => {
          e.description,
          e.venue,
          e.date,
+         e.end_date,
+         e.registration_deadline,
          e.capacity,
          e.status,
          e.event_type,
@@ -195,6 +198,8 @@ router.get('/:id', optionalAuthenticate, async (req, res, next) => {
          e.description,
          e.venue,
          e.date,
+         e.end_date,
+         e.registration_deadline,
          e.capacity,
          e.status,
          e.event_type,
@@ -219,7 +224,7 @@ router.get('/:id', optionalAuthenticate, async (req, res, next) => {
     }
 
     const isOwner = req.user && req.user.id === event.organizer_id;
-    if (event.status !== 'published' && !isOwner) {
+    if (event.status === 'draft' && !isOwner) {
       throw new HttpError(404, 'Event not found');
     }
 
@@ -237,6 +242,14 @@ router.post('/', authenticate, requireRole('organizer'), async (req, res, next) 
       typeof req.body?.description === 'string' ? req.body.description.trim() : '';
     const venue = requireNonEmptyString(req.body?.venue, 'venue');
     const date = validateDate(req.body?.date);
+    const endDate = validateOptionalDate(req.body?.end_date, 'end_date');
+    const registrationDeadline = validateOptionalDate(
+      req.body?.registration_deadline,
+      'registration_deadline'
+    );
+    if (endDate && new Date(endDate) < new Date(date)) {
+      throw new HttpError(400, 'Event end time must be after start time');
+    }
     const capacity = parsePositiveInt(req.body?.capacity, 'capacity');
     const status =
       req.body?.status !== undefined ? validateStatus(req.body.status) : 'draft';
@@ -261,13 +274,13 @@ router.post('/', authenticate, requireRole('organizer'), async (req, res, next) 
 
     const result = await db.query(
       `INSERT INTO events (
-         organizer_id, title, description, venue, date, capacity, status,
-         event_type, min_team_size, max_team_size,
+         organizer_id, title, description, venue, date, end_date, registration_deadline,
+         capacity, status, event_type, min_team_size, max_team_size,
          banner_url, category, rules, prizes, contact_info
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-       RETURNING id, organizer_id, title, description, venue, date, capacity, status,
-                 event_type, min_team_size, max_team_size,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       RETURNING id, organizer_id, title, description, venue, date, end_date, registration_deadline,
+                 capacity, status, event_type, min_team_size, max_team_size,
                  banner_url, category, rules, prizes, contact_info`,
       [
         req.user.id,
@@ -275,6 +288,8 @@ router.post('/', authenticate, requireRole('organizer'), async (req, res, next) 
         description,
         venue,
         date,
+        endDate,
+        registrationDeadline,
         capacity,
         status,
         eventType,
@@ -338,6 +353,17 @@ router.put('/:id', authenticate, requireRole('organizer'), async (req, res, next
         : existing.venue;
     const date =
       req.body?.date !== undefined ? validateDate(req.body.date) : existing.date;
+    const endDate =
+      req.body?.end_date !== undefined
+        ? validateOptionalDate(req.body.end_date, 'end_date')
+        : existing.end_date;
+    const registrationDeadline =
+      req.body?.registration_deadline !== undefined
+        ? validateOptionalDate(req.body.registration_deadline, 'registration_deadline')
+        : existing.registration_deadline;
+    if (endDate && new Date(endDate) < new Date(date)) {
+      throw new HttpError(400, 'Event end time must be after start time');
+    }
     const capacity =
       req.body?.capacity !== undefined
         ? parsePositiveInt(req.body.capacity, 'capacity')
@@ -393,18 +419,21 @@ router.put('/:id', authenticate, requireRole('organizer'), async (req, res, next
 
     const updatedResult = await db.query(
       `UPDATE events
-       SET title = $1, description = $2, venue = $3, date = $4, capacity = $5,
-           status = $6, event_type = $7, min_team_size = $8, max_team_size = $9,
-           banner_url = $10, category = $11, rules = $12, prizes = $13, contact_info = $14
-       WHERE id = $15
-       RETURNING id, organizer_id, title, description, venue, date, capacity, status,
-                 event_type, min_team_size, max_team_size,
+       SET title = $1, description = $2, venue = $3, date = $4, end_date = $5,
+           registration_deadline = $6, capacity = $7, status = $8, event_type = $9,
+           min_team_size = $10, max_team_size = $11, banner_url = $12, category = $13,
+           rules = $14, prizes = $15, contact_info = $16
+       WHERE id = $17
+       RETURNING id, organizer_id, title, description, venue, date, end_date, registration_deadline,
+                 capacity, status, event_type, min_team_size, max_team_size,
                  banner_url, category, rules, prizes, contact_info`,
       [
         title,
         description,
         venue,
         date,
+        endDate,
+        registrationDeadline,
         capacity,
         status,
         eventType,
@@ -438,7 +467,8 @@ router.post('/:id/register', authenticate, requireRole('participant'), async (re
 
     // Lock the event row to prevent concurrent over-capacity race conditions
     const eventResult = await client.query(
-      `SELECT id, capacity, status, event_type, min_team_size, max_team_size
+      `SELECT id, capacity, status, date, end_date, registration_deadline,
+              event_type, min_team_size, max_team_size
        FROM events
        WHERE id = $1
        FOR UPDATE`,
@@ -446,8 +476,19 @@ router.post('/:id/register', authenticate, requireRole('participant'), async (re
     );
     const event = eventResult.rows[0];
 
-    if (!event || event.status !== 'published') {
+    if (!event || event.status === 'draft') {
       throw new HttpError(404, 'Published event not found');
+    }
+    if (event.status === 'ended') {
+      throw new HttpError(400, 'This event has ended');
+    }
+    const now = new Date();
+    const effectiveEnd = new Date(event.end_date || event.date);
+    if (effectiveEnd < now) {
+      throw new HttpError(400, 'This event has already ended');
+    }
+    if (event.registration_deadline && new Date(event.registration_deadline) < now) {
+      throw new HttpError(400, 'Registration deadline has passed');
     }
 
     const duplicateCheck = await client.query(

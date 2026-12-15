@@ -4,12 +4,15 @@ import {
   ArrowLeft,
   Award,
   Calendar,
+  Clock,
   MapPin,
   Phone,
   Plus,
   ScrollText,
   Trash2,
   Users,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   cancelRegistration,
@@ -40,6 +43,7 @@ export default function EventDetailPage() {
   const [leaderName, setLeaderName] = useState('');
   const [leaderStudentId, setLeaderStudentId] = useState('');
   const [members, setMembers] = useState([]);
+  const [posterZoom, setPosterZoom] = useState(false);
 
   async function loadDetails() {
     setLoading(true);
@@ -165,9 +169,17 @@ export default function EventDetailPage() {
   const capacity = Number(event.capacity || 0);
   const spotsLeft = Math.max(0, capacity - registered);
   const isFull = capacity > 0 && spotsLeft === 0;
+  const now = new Date();
+  const isEnded =
+    event.status === 'ended' ||
+    Boolean((event.end_date || event.date) && new Date(event.end_date || event.date) < now);
+  const isRegClosed =
+    !isEnded &&
+    Boolean(event.registration_deadline && new Date(event.registration_deadline) < now);
+  const posterSrc = getAssetUrl(event.banner_url);
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className={posterSrc ? 'mx-auto max-w-5xl' : 'mx-auto max-w-2xl'}>
       <Link
         to="/"
         className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
@@ -177,20 +189,36 @@ export default function EventDetailPage() {
       </Link>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        {event.banner_url ? (
-          <img
-            src={getAssetUrl(event.banner_url)}
-            alt={event.title}
-            className="h-56 w-full object-cover"
-          />
-        ) : (
+        {!posterSrc && (
           <div className="h-24 w-full bg-gradient-to-r from-indigo-600 to-violet-600" />
         )}
 
-        <div className="p-6">
-          <div className="mb-4 flex items-start justify-between gap-3">
+        <div className={posterSrc ? 'grid gap-6 p-6 md:grid-cols-12' : 'p-6'}>
+          {posterSrc && (
+            <div className="md:col-span-5">
+              <div className="sticky top-6 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 p-2 dark:border-slate-800 dark:bg-slate-950">
+                <img
+                  src={posterSrc}
+                  alt={event.title}
+                  onClick={() => setPosterZoom(true)}
+                  className="max-h-[520px] w-full cursor-zoom-in rounded-lg object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPosterZoom(true)}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                  <span>View Full Poster</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className={posterSrc ? 'md:col-span-7' : ''}>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{event.title}</h1>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               {event.category && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   {event.category}
@@ -201,6 +229,16 @@ export default function EventDetailPage() {
                   ? `Team (${event.min_team_size}-${event.max_team_size} members)`
                   : 'Solo Event'}
               </span>
+              {isEnded && (
+                <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {event.status === 'ended' ? 'Ended' : 'Past Event'}
+                </span>
+              )}
+              {isRegClosed && (
+                <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                  Reg. Closed
+                </span>
+              )}
               {event.status === 'draft' && (
                 <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                   Draft
@@ -249,11 +287,28 @@ export default function EventDetailPage() {
             </div>
           )}
 
-        <div className="mb-6 grid gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-700 sm:grid-cols-3 dark:bg-slate-950 dark:text-slate-300">
-          <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 shrink-0 text-indigo-500" />
-            <span>{formatEventDate(event.date)}</span>
+        <div className="mb-6 grid gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-700 sm:grid-cols-2 dark:bg-slate-950 dark:text-slate-300">
+          <div className="flex items-start gap-2">
+            <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+            <div>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Event Schedule</p>
+              <p>
+                {formatEventDate(event.date)}
+                {event.end_date ? ` → ${formatEventDate(event.end_date)}` : ''}
+              </p>
+            </div>
           </div>
+          {event.registration_deadline && (
+            <div className="flex items-start gap-2">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Registration Deadline
+                </p>
+                <p>{formatEventDate(event.registration_deadline)}</p>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <MapPin className="h-4 w-4 shrink-0 text-indigo-500" />
             <span>{event.venue}</span>
@@ -279,13 +334,27 @@ export default function EventDetailPage() {
 
         {user?.role === 'participant' && (
           <div>
-            {isRegistered ? (
+            {isEnded ? (
+              <button
+                disabled
+                className="rounded-lg bg-slate-200 px-5 py-2 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+              >
+                Event Ended
+              </button>
+            ) : isRegistered ? (
               <button
                 onClick={handleCancel}
                 disabled={actionLoading}
                 className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900 cursor-pointer"
               >
                 {actionLoading ? 'Cancelling...' : 'Cancel Registration'}
+              </button>
+            ) : isRegClosed ? (
+              <button
+                disabled
+                className="rounded-lg bg-slate-200 px-5 py-2 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+              >
+                Registration Closed
               </button>
             ) : isFull ? (
               <button
@@ -451,7 +520,7 @@ export default function EventDetailPage() {
           </div>
         )}
 
-        {!user && (
+        {!user && !isEnded && !isRegClosed && (
           <p className="text-sm text-slate-600 dark:text-slate-400">
             <Link to="/login" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
               Sign in as a participant
@@ -459,8 +528,30 @@ export default function EventDetailPage() {
             to register for this event.
           </p>
         )}
+          </div>
         </div>
       </div>
+
+      {posterZoom && posterSrc && (
+        <div
+          onClick={() => setPosterZoom(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setPosterZoom(false)}
+            className="absolute top-4 right-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20 cursor-pointer"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <img
+            src={posterSrc}
+            alt={event.title}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 }

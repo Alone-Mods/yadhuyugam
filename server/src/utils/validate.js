@@ -2,7 +2,7 @@ const { HttpError } = require('../middleware/errorHandler');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALID_ROLES = ['organizer', 'participant'];
-const VALID_STATUSES = ['draft', 'published'];
+const VALID_STATUSES = ['draft', 'published', 'ended'];
 const VALID_EVENT_TYPES = ['solo', 'team'];
 
 function requireNonEmptyString(value, fieldName) {
@@ -55,9 +55,23 @@ function validateDate(value) {
 
 function validateStatus(value) {
   if (!VALID_STATUSES.includes(value)) {
-    throw new HttpError(400, 'status must be draft or published');
+    throw new HttpError(400, 'status must be draft, published, or ended');
   }
   return value;
+}
+
+function validateOptionalDate(value, fieldName = 'date') {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new HttpError(400, `Invalid ${fieldName} format`);
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new HttpError(400, `Invalid ${fieldName} format`);
+  }
+  return parsed.toISOString();
 }
 
 function validateEventType(value) {
@@ -99,6 +113,7 @@ module.exports = {
   validateRole,
   parsePositiveInt,
   validateDate,
+  validateOptionalDate,
   validateStatus,
   validateEventType,
   normalizeStudentId,

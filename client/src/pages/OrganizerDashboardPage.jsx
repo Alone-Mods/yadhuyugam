@@ -16,8 +16,10 @@ const EMPTY_FORM = {
   description: '',
   venue: '',
   date: '',
+  end_date: '',
+  registration_deadline: '',
   capacity: 50,
-  status: 'draft',
+  status: 'published',
   event_type: 'solo',
   min_team_size: 3,
   max_team_size: 6,
@@ -80,6 +82,8 @@ export default function OrganizerDashboardPage() {
       description: event.description || '',
       venue: event.venue || '',
       date: toDateTimeLocal(event.date),
+      end_date: toDateTimeLocal(event.end_date),
+      registration_deadline: toDateTimeLocal(event.registration_deadline),
       capacity: Number(event.capacity || 50),
       status: event.status || 'draft',
       event_type: event.event_type || 'solo',
@@ -144,6 +148,11 @@ export default function OrganizerDashboardPage() {
 
     setSaving(true);
     try {
+      if (form.end_date && new Date(form.end_date) < new Date(form.date)) {
+        setError('Event end time must be after start time.');
+        return;
+      }
+
       const payload = {
         ...form,
         title,
@@ -159,6 +168,10 @@ export default function OrganizerDashboardPage() {
         prizes: form.prizes.trim(),
         contact_info: form.contact_info.trim(),
         date: new Date(form.date).toISOString(),
+        end_date: form.end_date ? new Date(form.end_date).toISOString() : null,
+        registration_deadline: form.registration_deadline
+          ? new Date(form.registration_deadline).toISOString()
+          : null,
       };
       if (editingId) {
         await updateEvent(editingId, payload);
@@ -177,14 +190,17 @@ export default function OrganizerDashboardPage() {
   async function handlePublish(event) {
     setError('');
     try {
-      await updateEvent(event.id, {
-        title: event.title,
-        description: event.description,
-        venue: event.venue,
-        date: event.date,
-        capacity: Number(event.capacity),
-        status: 'published',
-      });
+      await updateEvent(event.id, { status: 'published' });
+      await loadMyEvents();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleEndEvent(event) {
+    setError('');
+    try {
+      await updateEvent(event.id, { status: 'ended' });
       await loadMyEvents();
     } catch (err) {
       setError(err.message);
@@ -280,12 +296,36 @@ export default function OrganizerDashboardPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Date &amp; Time</label>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Event Starts</label>
               <input
                 type="datetime-local"
                 required
                 value={form.date}
                 onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Event Ends (optional)
+              </label>
+              <input
+                type="datetime-local"
+                value={form.end_date}
+                onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Registration Deadline (optional)
+              </label>
+              <input
+                type="datetime-local"
+                value={form.registration_deadline}
+                onChange={(e) => setForm({ ...form, registration_deadline: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -313,6 +353,7 @@ export default function OrganizerDashboardPage() {
               >
                 <option value="draft">Draft</option>
                 <option value="published">Published</option>
+                <option value="ended">Ended</option>
               </select>
             </div>
 
@@ -368,15 +409,15 @@ export default function OrganizerDashboardPage() {
 
             <div className="sm:col-span-2">
               <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                Event Banner
+                Event Poster
               </label>
               <div className="flex flex-col gap-3 rounded-lg border border-dashed border-slate-300 p-3 dark:border-slate-700">
                 {form.banner_url && (
-                  <div className="relative">
+                  <div className="relative flex justify-center rounded-lg bg-slate-100 p-2 dark:bg-slate-950">
                     <img
                       src={getAssetUrl(form.banner_url)}
-                      alt="Banner preview"
-                      className="h-36 w-full rounded-lg object-cover"
+                      alt="Poster preview"
+                      className="max-h-64 rounded-lg object-contain"
                     />
                     <button
                       type="button"
@@ -389,7 +430,7 @@ export default function OrganizerDashboardPage() {
                 )}
                 <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800">
                   <ImagePlus className="h-4 w-4 text-indigo-500" />
-                  <span>{uploadingBanner ? 'Uploading...' : form.banner_url ? 'Change Banner Image' : 'Upload Banner Image'}</span>
+                  <span>{uploadingBanner ? 'Uploading...' : form.banner_url ? 'Change Poster Image' : 'Upload Poster Image'}</span>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif"
@@ -504,7 +545,9 @@ export default function OrganizerDashboardPage() {
                       className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
                         event.status === 'published'
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          : event.status === 'ended'
+                            ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                       }`}
                     >
                       {event.status}
@@ -533,6 +576,14 @@ export default function OrganizerDashboardPage() {
                       className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
                     >
                       Publish
+                    </button>
+                  )}
+                  {event.status === 'published' && (
+                    <button
+                      onClick={() => handleEndEvent(event)}
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900 cursor-pointer"
+                    >
+                      End Event
                     </button>
                   )}
                   <button
