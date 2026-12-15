@@ -34,6 +34,9 @@ router.post('/register', async (req, res, next) => {
     const email = validateEmail(req.body?.email);
     const password = validatePassword(req.body?.password);
     const role = validateRole(req.body?.role);
+    const ktuId = typeof req.body?.ktu_id === 'string' && req.body.ktu_id.trim() ? req.body.ktu_id.trim() : null;
+    const phone = typeof req.body?.phone === 'string' && req.body.phone.trim() ? req.body.phone.trim() : null;
+    const department = typeof req.body?.department === 'string' && req.body.department.trim() ? req.body.department.trim() : null;
 
     const existing = await db.query('SELECT id FROM users WHERE email = $1', [email]);
     if (existing.rows.length > 0) {
@@ -43,10 +46,10 @@ router.post('/register', async (req, res, next) => {
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
     const result = await db.query(
-      `INSERT INTO users (name, email, password_hash, role)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, name, email, role`,
-      [name, email, passwordHash, role]
+      `INSERT INTO users (name, email, password_hash, role, ktu_id, phone, department)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, name, email, role, ktu_id, phone, department`,
+      [name, email, passwordHash, role, ktuId, phone, department]
     );
 
     const user = result.rows[0];
@@ -65,7 +68,7 @@ router.post('/login', async (req, res, next) => {
     const password = requireNonEmptyString(req.body?.password, 'password');
 
     const result = await db.query(
-      'SELECT id, name, email, password_hash, role FROM users WHERE email = $1',
+      'SELECT id, name, email, password_hash, role, ktu_id, phone, department FROM users WHERE email = $1',
       [email]
     );
 
@@ -84,6 +87,9 @@ router.post('/login', async (req, res, next) => {
       name: row.name,
       email: row.email,
       role: row.role,
+      ktu_id: row.ktu_id || null,
+      phone: row.phone || null,
+      department: row.department || null,
     };
     const token = signToken(user);
 

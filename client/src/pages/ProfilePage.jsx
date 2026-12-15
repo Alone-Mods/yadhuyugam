@@ -62,6 +62,11 @@ export default function ProfilePage() {
                 <Mail className="h-4 w-4 text-slate-400" />
                 {user.email}
               </p>
+              {(user.ktu_id || user.department || user.phone) && (
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {[user.ktu_id, user.department, user.phone].filter(Boolean).join(' • ')}
+                </p>
+              )}
             </div>
           </div>
 

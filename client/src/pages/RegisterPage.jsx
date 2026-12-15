@@ -10,6 +10,9 @@ export default function RegisterPage() {
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [ktuId, setKtuId] = useState('');
+  const [phone, setPhone] = useState('');
+  const [department, setDepartment] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('participant');
   const [error, setError] = useState('');
@@ -18,9 +21,21 @@ export default function RegisterPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    if (!ktuId.trim() || !phone.trim() || !department.trim()) {
+      setError('KTU ID, phone number, and department are required.');
+      return;
+    }
     setLoading(true);
     try {
-      const user = await register(name, email, password, role);
+      const user = await register(
+        name.trim(),
+        email.trim(),
+        password,
+        role,
+        ktuId.trim().toUpperCase(),
+        phone.trim(),
+        department.trim()
+      );
       if (redirectTo) {
         navigate(redirectTo, { replace: true });
       } else {
@@ -65,6 +80,44 @@ export default function RegisterPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+          />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">KTU ID</label>
+            <input
+              type="text"
+              required
+              value={ktuId}
+              onChange={(e) => setKtuId(e.target.value)}
+              placeholder="e.g. KTE22CS001"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Phone</label>
+            <input
+              type="tel"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="9876543210"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Department</label>
+          <input
+            type="text"
+            required
+            value={department}
+            onChange={(e) => setDepartment(e.target.value)}
+            placeholder="e.g. CSE, ECE, EEE, ME, IT"
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder-slate-500"
           />
         </div>
@@ -121,7 +174,10 @@ export default function RegisterPage() {
 
       <p className="mt-4 text-center text-sm text-slate-600 dark:text-slate-400">
         Already have an account?{' '}
-        <Link to="/login" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+        <Link
+          to={redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
+          className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
           Sign in
         </Link>
       </p>

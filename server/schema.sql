@@ -6,7 +6,10 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('organizer', 'participant'))
+  role TEXT NOT NULL CHECK (role IN ('organizer', 'participant')),
+  ktu_id TEXT,
+  phone TEXT,
+  department TEXT
 );
 
 CREATE TABLE IF NOT EXISTS events (

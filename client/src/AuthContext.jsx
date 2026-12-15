@@ -29,8 +29,16 @@ export function AuthProvider({ children }) {
     return saveSession(data);
   }
 
-  async function register(name, email, password, role) {
-    const data = await registerUser({ name, email, password, role });
+  async function register(name, email, password, role, ktu_id, phone, department) {
+    const data = await registerUser({
+      name,
+      email,
+      password,
+      role,
+      ktu_id,
+      phone,
+      department,
+    });
     return saveSession(data);
   }
 
