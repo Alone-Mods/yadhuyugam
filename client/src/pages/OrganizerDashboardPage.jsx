@@ -60,6 +60,18 @@ export default function OrganizerDashboardPage() {
   const [attendanceModal, setAttendanceModal] = useState(null);
   const [attendanceList, setAttendanceList] = useState([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [publicUrl, setPublicUrl] = useState(
+    () => localStorage.getItem('publicBaseUrl') || import.meta.env.VITE_PUBLIC_URL || ''
+  );
+
+  function handlePublicUrlChange(val) {
+    setPublicUrl(val);
+    if (val.trim()) {
+      localStorage.setItem('publicBaseUrl', val.trim());
+    } else {
+      localStorage.removeItem('publicBaseUrl');
+    }
+  }
 
   async function loadMyEvents() {
     setLoading(true);
@@ -783,7 +795,7 @@ export default function OrganizerDashboardPage() {
       {attendanceModal && (() => {
         const presentCount = attendanceList.filter((p) => p.present).length;
         const absentCount = attendanceList.length - presentCount;
-        const publicBase = import.meta.env.VITE_PUBLIC_URL || window.location.origin;
+        const publicBase = (publicUrl.trim() || window.location.origin).replace(/\/+$/, '');
         const attendUrl = attendanceModal.session?.token
           ? `${publicBase}/attend/${attendanceModal.session.token}`
           : '';
@@ -850,17 +862,31 @@ export default function OrganizerDashboardPage() {
                       </div>
 
                       {attendUrl && (
-                        <p className="break-all text-xs text-slate-600 dark:text-slate-400">
-                          Link:{' '}
-                          <a
-                            href={attendUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-indigo-600 hover:underline dark:text-indigo-400"
-                          >
-                            {attendUrl}
-                          </a>
-                        </p>
+                        <div className="space-y-2">
+                          <div>
+                            <label className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Public / Cloudflare Tunnel URL (so everyone on mobile can scan)
+                            </label>
+                            <input
+                              type="url"
+                              value={publicUrl}
+                              onChange={(e) => handlePublicUrlChange(e.target.value)}
+                              placeholder={window.location.origin}
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            />
+                          </div>
+                          <p className="break-all text-xs text-slate-600 dark:text-slate-400">
+                            Link:{' '}
+                            <a
+                              href={attendUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-indigo-600 hover:underline dark:text-indigo-400"
+                            >
+                              {attendUrl}
+                            </a>
+                          </p>
+                        </div>
                       )}
 
                       <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
