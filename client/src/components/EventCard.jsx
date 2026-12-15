@@ -20,18 +20,6 @@ function posterGradient(category) {
   );
 }
 
-function categorySymbol(category) {
-  return (
-    {
-      Hackathon: '⌘',
-      CTF: '⌖',
-      Workshop: '✳',
-      'Tech Talk': '◉',
-      Cultural: '♫',
-    }[category] || '✦'
-  );
-}
-
 export default function EventCard({ event }) {
   const registered = getRegisteredCount(event);
   const capacity = Number(event.capacity || 0);
@@ -50,11 +38,8 @@ export default function EventCard({ event }) {
             <img src={posterSrc} alt={`${event.title} poster`} />
           ) : (
             <div className="poster-placeholder" style={{ background: posterGradient(category) }}>
-              <span className="poster-symbol">{categorySymbol(category)}</span>
+              <CalendarDays size={28} style={{ opacity: 0.75 }} />
               <strong>{event.title}</strong>
-              <span style={{ fontSize: 10, opacity: 0.8, letterSpacing: 1 }}>
-                {category.toUpperCase()} · EVENTHUB
-              </span>
             </div>
           )}
           <span className="poster-chip">{category}</span>

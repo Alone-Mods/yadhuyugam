@@ -65,7 +65,6 @@ export default function ProfilePage() {
 
   return (
     <div>
-      <div className="eyebrow">Account</div>
       <h1 className="page-title">Your profile</h1>
 
       <div className="panel" style={{ marginTop: 22 }}>

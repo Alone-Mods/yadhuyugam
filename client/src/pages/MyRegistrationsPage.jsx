@@ -59,9 +59,8 @@ export default function MyRegistrationsPage() {
 
   return (
     <div>
-      <div className="eyebrow">Your activity</div>
       <h1 className="page-title">My registrations</h1>
-      <p className="page-subtitle">All your campus plans, in one place.</p>
+      <p className="page-subtitle">Events you have registered for.</p>
 
       {error && (
         <div className="alert-error" style={{ marginTop: 18 }}>

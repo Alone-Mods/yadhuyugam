@@ -59,11 +59,8 @@ export default function RegisterPage() {
           <span>EventHub</span>
         </Link>
 
-        <div className="eyebrow" style={{ marginTop: 24 }}>
-          Get started
-        </div>
-        <h1>Create your account</h1>
-        <p>Join your campus community and find your next experience.</p>
+        <h1 style={{ marginTop: 20 }}>Create your account</h1>
+        <p>Register as a participant or event organizer.</p>
 
         {error && (
           <div className="alert-error" style={{ marginBottom: 16 }}>

@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Search } from 'lucide-react';
+import { CalendarDays, Search } from 'lucide-react';
 import { getEvents, isEventEnded } from '../api';
-import { useAuth } from '../AuthContext';
 import EventCard from '../components/EventCard';
 
 const CATEGORIES = [
@@ -17,7 +15,6 @@ const CATEGORIES = [
 ];
 
 export default function EventsPage() {
-  const { user } = useAuth();
   const [events, setEvents] = useState([]);
   const [search, setSearch] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
@@ -69,38 +66,10 @@ export default function EventsPage() {
   return (
     <main>
       <div className="container">
-        <section className="hero">
-          <div className="hero-content">
-            <div className="eyebrow">Your campus, in motion</div>
-            <h1>
-              Find your next
-              <br />
-              big moment.
-            </h1>
-            <p>
-              Hackathons, workshops, talks and campus experiences — all in one place.
-              Discover what&apos;s happening and save your spot.
-            </p>
-            <div className="hero-actions">
-              <a href="#upcoming" className="btn btn-primary">
-                Explore events <ArrowRight size={15} />
-              </a>
-              {!user ? (
-                <Link to="/register" className="btn btn-secondary">
-                  Join EventHub
-                </Link>
-              ) : user.role === 'organizer' ? (
-                <Link to="/organizer" className="btn btn-secondary">
-                  Organizer Dashboard
-                </Link>
-              ) : (
-                <Link to="/my-registrations" className="btn btn-secondary">
-                  My Registrations
-                </Link>
-              )}
-            </div>
-          </div>
-        </section>
+        <div>
+          <h1 className="page-title">Events</h1>
+          <p className="page-subtitle">Browse upcoming and past events.</p>
+        </div>
 
         <form onSubmit={handleSearch} className="search-row">
           <div className="searchbox">
@@ -140,20 +109,15 @@ export default function EventsPage() {
           <div className="empty-state" style={{ marginTop: 24 }}>
             <CalendarDays size={28} />
             <h3>Loading events...</h3>
-            <p>Fetching the latest campus schedule.</p>
           </div>
         ) : (
           <>
             <section id="upcoming">
               <div className="section-head">
                 <div>
-                  <div className="eyebrow">Make it count</div>
                   <h2 className="section-title">Upcoming events</h2>
-                  <p className="section-note">{upcomingEvents.length} events ready to explore</p>
+                  <p className="section-note">{upcomingEvents.length} upcoming</p>
                 </div>
-                <span className="tag tag-green">
-                  <span>●</span> Open for discovery
-                </span>
               </div>
 
               {upcomingEvents.length === 0 ? (
@@ -189,9 +153,8 @@ export default function EventsPage() {
               <section>
                 <div className="section-head">
                   <div>
-                    <div className="eyebrow">The highlights</div>
                     <h2 className="section-title">Past events</h2>
-                    <p className="section-note">A look back at what happened on campus.</p>
+                    <p className="section-note">{pastEvents.length} completed</p>
                   </div>
                 </div>
                 <div className="event-grid">

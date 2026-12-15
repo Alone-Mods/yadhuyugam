@@ -34,7 +34,6 @@ function Footer() {
           </span>
           <span>EventHub</span>
         </Link>
-        <span>Discover your next campus experience.</span>
         <span>© {new Date().getFullYear()} EventHub</span>
       </div>
     </footer>

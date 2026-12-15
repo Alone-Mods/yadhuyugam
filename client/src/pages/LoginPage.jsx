@@ -42,11 +42,8 @@ export default function LoginPage() {
           <span>EventHub</span>
         </Link>
 
-        <div className="eyebrow" style={{ marginTop: 24 }}>
-          Welcome back
-        </div>
-        <h1>Sign in to EventHub</h1>
-        <p>Pick up where your campus life left off.</p>
+        <h1 style={{ marginTop: 20 }}>Sign in to EventHub</h1>
+        <p>Enter your account credentials to continue.</p>
 
         {error && (
           <div className="alert-error" style={{ marginBottom: 16 }}>
