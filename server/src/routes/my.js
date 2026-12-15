@@ -1,0 +1,65 @@
+const express = require('express');
+const db = require('../db');
+const { authenticate, requireRole } = require('../middleware/auth');
+
+const router = express.Router();
+
+// GET /api/my/events -> organizer's events incl. drafts
+router.get('/events', authenticate, requireRole('organizer'), async (req, res, next) => {
+  try {
+    const result = await db.query(
+      `SELECT
+         e.id,
+         e.organizer_id,
+         e.title,
+         e.description,
+         e.venue,
+         e.date,
+         e.capacity,
+         e.status,
+         COUNT(r.id)::int AS "registeredCount"
+       FROM events e
+       LEFT JOIN registrations r ON r.event_id = e.id
+       WHERE e.organizer_id = $1
+       GROUP BY e.id
+       ORDER BY e.date ASC, e.id ASC`,
+      [req.user.id]
+    );
+
+    res.json(result.rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/my/registrations -> events I registered for
+router.get('/registrations', authenticate, requireRole('participant'), async (req, res, next) => {
+  try {
+    const result = await db.query(
+      `SELECT
+         e.id,
+         e.organizer_id,
+         e.title,
+         e.description,
+         e.venue,
+         e.date,
+         e.capacity,
+         e.status,
+         my_reg.created_at AS registered_at,
+         COUNT(all_reg.id)::int AS "registeredCount"
+       FROM registrations my_reg
+       JOIN events e ON e.id = my_reg.event_id
+       LEFT JOIN registrations all_reg ON all_reg.event_id = e.id
+       WHERE my_reg.user_id = $1
+       GROUP BY e.id, my_reg.created_at
+       ORDER BY e.date ASC, e.id ASC`,
+      [req.user.id]
+    );
+
+    res.json(result.rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;
