@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, MapPin, Users } from 'lucide-react';
+import { ArrowLeft, Calendar, MapPin, Plus, Trash2, Users } from 'lucide-react';
 import {
   cancelRegistration,
   formatEventDate,
@@ -22,12 +22,29 @@ export default function EventDetailPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
+  // Solo & team registration form state
+  const [soloName, setSoloName] = useState('');
+  const [soloStudentId, setSoloStudentId] = useState('');
+  const [teamName, setTeamName] = useState('');
+  const [leaderName, setLeaderName] = useState('');
+  const [leaderStudentId, setLeaderStudentId] = useState('');
+  const [members, setMembers] = useState([]);
+
   async function loadDetails() {
     setLoading(true);
     setError('');
     try {
       const eventData = await getEventById(id);
       setEvent(eventData);
+
+      setSoloName(user?.name || '');
+      setLeaderName(user?.name || '');
+      if (eventData.event_type === 'team') {
+        const minOthers = Math.max(1, Number(eventData.min_team_size || 3) - 1);
+        setMembers(Array.from({ length: minOthers }, () => ({ name: '', student_id: '' })));
+      } else {
+        setMembers([]);
+      }
 
       if (user?.role === 'participant') {
         const myRegs = await getMyRegistrations();
@@ -47,18 +64,59 @@ export default function EventDetailPage() {
     loadDetails();
   }, [id, user?.id]);
 
-  async function handleRegister() {
+  async function handleRegister(e) {
+    e.preventDefault();
     setActionLoading(true);
     setError('');
     setMessage('');
     try {
-      await registerForEvent(id);
-      setMessage('You are registered for this event!');
+      const payload =
+        event.event_type === 'team'
+          ? {
+              team_name: teamName.trim(),
+              leader_name: leaderName.trim(),
+              leader_student_id: leaderStudentId.trim(),
+              members: members.map((m) => ({
+                name: m.name.trim(),
+                student_id: m.student_id.trim(),
+              })),
+            }
+          : {
+              name: soloName.trim(),
+              student_id: soloStudentId.trim(),
+            };
+
+      await registerForEvent(id, payload);
+      setMessage(
+        event.event_type === 'team'
+          ? `Team "${teamName.trim()}" registered!`
+          : 'You are registered for this event!'
+      );
       await loadDetails();
     } catch (err) {
       setError(err.message);
     } finally {
       setActionLoading(false);
+    }
+  }
+
+  function updateMember(index, field, value) {
+    setMembers((prev) =>
+      prev.map((m, i) => (i === index ? { ...m, [field]: value } : m))
+    );
+  }
+
+  function addMemberRow() {
+    const maxOthers = Math.max(1, Number(event?.max_team_size || 6) - 1);
+    if (members.length < maxOthers) {
+      setMembers((prev) => [...prev, { name: '', student_id: '' }]);
+    }
+  }
+
+  function removeMemberRow(index) {
+    const minOthers = Math.max(1, Number(event?.min_team_size || 3) - 1);
+    if (members.length > minOthers) {
+      setMembers((prev) => prev.filter((_, i) => i !== index));
     }
   }
 
@@ -110,11 +168,18 @@ export default function EventDetailPage() {
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-4 flex items-start justify-between gap-3">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{event.title}</h1>
-          {event.status === 'draft' && (
-            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-              Draft
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+              {event.event_type === 'team'
+                ? `Team (${event.min_team_size}-${event.max_team_size} members)`
+                : 'Solo Event'}
             </span>
-          )}
+            {event.status === 'draft' && (
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                Draft
+              </span>
+            )}
+          </div>
         </div>
 
         <p className="mb-6 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-300">
@@ -159,14 +224,166 @@ export default function EventDetailPage() {
               >
                 {actionLoading ? 'Cancelling...' : 'Cancel Registration'}
               </button>
-            ) : (
+            ) : isFull ? (
               <button
-                onClick={handleRegister}
-                disabled={actionLoading || isFull}
-                className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                disabled
+                className="rounded-lg bg-slate-300 px-5 py-2 text-sm font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400"
               >
-                {actionLoading ? 'Registering...' : isFull ? 'Event Full' : 'Register Now'}
+                Event Full
               </button>
+            ) : event.event_type === 'team' ? (
+              <form
+                onSubmit={handleRegister}
+                className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950"
+              >
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Team Registration ({event.min_team_size}–{event.max_team_size} members including leader)
+                </h2>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Team Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={teamName}
+                    onChange={(e) => setTeamName(e.target.value)}
+                    placeholder="Cyber Hawks"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Team Leader Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={leaderName}
+                      onChange={(e) => setLeaderName(e.target.value)}
+                      placeholder="Priya Nair"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Leader Student ID
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={leaderStudentId}
+                      onChange={(e) => setLeaderStudentId(e.target.value)}
+                      placeholder="KTE23CS001"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Other Team Members ({members.length} added)
+                    </span>
+                    {members.length < Math.max(1, Number(event.max_team_size || 6) - 1) && (
+                      <button
+                        type="button"
+                        onClick={addMemberRow}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Member
+                      </button>
+                    )}
+                  </div>
+
+                  {members.map((m, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={m.name}
+                        onChange={(e) => updateMember(idx, 'name', e.target.value)}
+                        placeholder={`Member ${idx + 2} Name`}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={m.student_id}
+                        onChange={(e) => updateMember(idx, 'student_id', e.target.value)}
+                        placeholder="Student ID"
+                        className="w-40 shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                      {members.length > Math.max(1, Number(event.min_team_size || 3) - 1) && (
+                        <button
+                          type="button"
+                          onClick={() => removeMemberRow(idx)}
+                          className="p-2 text-rose-500 hover:text-rose-700 cursor-pointer"
+                          title="Remove member"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {actionLoading ? 'Registering Team...' : 'Register Team'}
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={handleRegister}
+                className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950"
+              >
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Solo Registration
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={soloName}
+                      onChange={(e) => setSoloName(e.target.value)}
+                      placeholder="Your Name"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Student ID
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={soloStudentId}
+                      onChange={(e) => setSoloStudentId(e.target.value)}
+                      placeholder="KTE23CS045"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {actionLoading ? 'Registering...' : 'Register Now'}
+                </button>
+              </form>
             )}
           </div>
         )}

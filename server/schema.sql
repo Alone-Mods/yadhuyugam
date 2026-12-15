@@ -17,15 +17,31 @@ CREATE TABLE IF NOT EXISTS events (
   venue TEXT NOT NULL,
   date TIMESTAMPTZ NOT NULL,
   capacity INTEGER NOT NULL CHECK (capacity > 0),
-  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published'))
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+  event_type TEXT NOT NULL DEFAULT 'solo' CHECK (event_type IN ('solo', 'team')),
+  min_team_size INTEGER NOT NULL DEFAULT 1 CHECK (min_team_size >= 1),
+  max_team_size INTEGER NOT NULL DEFAULT 1 CHECK (max_team_size >= min_team_size)
 );
 
 CREATE TABLE IF NOT EXISTS registrations (
   id SERIAL PRIMARY KEY,
   event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  student_id TEXT,
+  participant_name TEXT,
+  team_name TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (event_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS team_members (
+  id SERIAL PRIMARY KEY,
+  registration_id INTEGER NOT NULL REFERENCES registrations(id) ON DELETE CASCADE,
+  event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  student_id TEXT NOT NULL,
+  is_leader BOOLEAN NOT NULL DEFAULT FALSE,
+  UNIQUE (event_id, student_id)
 );
 
 -- Indexes for common queries
@@ -33,6 +49,7 @@ CREATE INDEX IF NOT EXISTS idx_events_status ON events(status);
 CREATE INDEX IF NOT EXISTS idx_events_organizer_id ON events(organizer_id);
 CREATE INDEX IF NOT EXISTS idx_registrations_event_id ON registrations(event_id);
 CREATE INDEX IF NOT EXISTS idx_registrations_user_id ON registrations(user_id);
+CREATE INDEX IF NOT EXISTS idx_team_members_registration_id ON team_members(registration_id);
 
 -- Enable Row Level Security on all tables with NO policies.
 -- This blocks all access via Supabase's public PostgREST/anon/authenticated APIs,
@@ -40,3 +57,4 @@ CREATE INDEX IF NOT EXISTS idx_registrations_user_id ON registrations(user_id);
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE registrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE team_members ENABLE ROW LEVEL SECURITY;

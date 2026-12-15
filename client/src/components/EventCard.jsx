@@ -18,11 +18,18 @@ export default function EventCard({ event }) {
           <h2 className="line-clamp-1 text-lg font-semibold text-slate-900 dark:text-slate-100">
             {event.title}
           </h2>
-          {event.status === 'draft' && (
-            <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-              Draft
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+              {event.event_type === 'team'
+                ? `Team (${event.min_team_size}-${event.max_team_size})`
+                : 'Solo'}
             </span>
-          )}
+            {event.status === 'draft' && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                Draft
+              </span>
+            )}
+          </div>
         </div>
 
         <p className="mb-4 line-clamp-2 text-sm text-slate-600 dark:text-slate-400">

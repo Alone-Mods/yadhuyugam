@@ -11,9 +11,85 @@ const {
   parsePositiveInt,
   validateDate,
   validateStatus,
+  validateEventType,
+  normalizeStudentId,
 } = require('../utils/validate');
 
 const router = express.Router();
+
+function resolveTeamSettings(eventType, rawMin, rawMax) {
+  if (eventType === 'solo') {
+    return { minTeamSize: 1, maxTeamSize: 1 };
+  }
+
+  const minTeamSize = rawMin !== undefined ? parsePositiveInt(rawMin, 'min_team_size') : 3;
+  const maxTeamSize = rawMax !== undefined ? parsePositiveInt(rawMax, 'max_team_size') : 6;
+
+  if (minTeamSize < 2) {
+    throw new HttpError(400, 'min_team_size must be at least 2 for team events');
+  }
+  if (maxTeamSize < minTeamSize) {
+    throw new HttpError(400, 'max_team_size must be greater than or equal to min_team_size');
+  }
+
+  return { minTeamSize, maxTeamSize };
+}
+
+function buildRegistrationRoster(event, body, user) {
+  if (event.event_type === 'solo') {
+    const name =
+      typeof body?.name === 'string' && body.name.trim().length > 0
+        ? body.name.trim()
+        : user.name;
+    const studentId = normalizeStudentId(body?.student_id, 'student_id');
+
+    return {
+      teamName: null,
+      participantName: name,
+      studentId,
+      roster: [{ name, student_id: studentId, is_leader: true }],
+    };
+  }
+
+  const teamName = requireNonEmptyString(body?.team_name, 'team_name');
+  const leaderName = requireNonEmptyString(body?.leader_name, 'leader_name');
+  const leaderStudentId = normalizeStudentId(body?.leader_student_id, 'leader_student_id');
+
+  const rawMembers = Array.isArray(body?.members) ? body.members : [];
+  const members = rawMembers.map((m, index) => ({
+    name: requireNonEmptyString(m?.name, `member ${index + 1} name`),
+    student_id: normalizeStudentId(m?.student_id, `member ${index + 1} student_id`),
+    is_leader: false,
+  }));
+
+  const roster = [
+    { name: leaderName, student_id: leaderStudentId, is_leader: true },
+    ...members,
+  ];
+
+  const totalSize = roster.length;
+  if (totalSize < event.min_team_size || totalSize > event.max_team_size) {
+    throw new HttpError(
+      400,
+      `Team size must be between ${event.min_team_size} and ${event.max_team_size} members (including leader)`
+    );
+  }
+
+  const seenIds = new Set();
+  for (const person of roster) {
+    if (seenIds.has(person.student_id)) {
+      throw new HttpError(400, `Duplicate student ID in team: ${person.student_id}`);
+    }
+    seenIds.add(person.student_id);
+  }
+
+  return {
+    teamName,
+    participantName: leaderName,
+    studentId: leaderStudentId,
+    roster,
+  };
+}
 
 // GET /api/events?search= -> published events, each with registeredCount
 router.get('/', async (req, res, next) => {
@@ -37,6 +113,9 @@ router.get('/', async (req, res, next) => {
          e.date,
          e.capacity,
          e.status,
+         e.event_type,
+         e.min_team_size,
+         e.max_team_size,
          COUNT(r.id)::int AS "registeredCount"
        FROM events e
        LEFT JOIN registrations r ON r.event_id = e.id
@@ -67,6 +146,9 @@ router.get('/:id', optionalAuthenticate, async (req, res, next) => {
          e.date,
          e.capacity,
          e.status,
+         e.event_type,
+         e.min_team_size,
+         e.max_team_size,
          COUNT(r.id)::int AS "registeredCount"
        FROM events e
        LEFT JOIN registrations r ON r.event_id = e.id
@@ -102,12 +184,36 @@ router.post('/', authenticate, requireRole('organizer'), async (req, res, next) 
     const capacity = parsePositiveInt(req.body?.capacity, 'capacity');
     const status =
       req.body?.status !== undefined ? validateStatus(req.body.status) : 'draft';
+    const eventType =
+      req.body?.event_type !== undefined
+        ? validateEventType(req.body.event_type)
+        : 'solo';
+    const { minTeamSize, maxTeamSize } = resolveTeamSettings(
+      eventType,
+      req.body?.min_team_size,
+      req.body?.max_team_size
+    );
 
     const result = await db.query(
-      `INSERT INTO events (organizer_id, title, description, venue, date, capacity, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id, organizer_id, title, description, venue, date, capacity, status`,
-      [req.user.id, title, description, venue, date, capacity, status]
+      `INSERT INTO events (
+         organizer_id, title, description, venue, date, capacity, status,
+         event_type, min_team_size, max_team_size
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING id, organizer_id, title, description, venue, date, capacity, status,
+                 event_type, min_team_size, max_team_size`,
+      [
+        req.user.id,
+        title,
+        description,
+        venue,
+        date,
+        capacity,
+        status,
+        eventType,
+        minTeamSize,
+        maxTeamSize,
+      ]
     );
 
     res.status(201).json({
@@ -168,6 +274,15 @@ router.put('/:id', authenticate, requireRole('organizer'), async (req, res, next
       req.body?.status !== undefined
         ? validateStatus(req.body.status)
         : existing.status;
+    const eventType =
+      req.body?.event_type !== undefined
+        ? validateEventType(req.body.event_type)
+        : existing.event_type;
+    const { minTeamSize, maxTeamSize } = resolveTeamSettings(
+      eventType,
+      req.body?.min_team_size !== undefined ? req.body.min_team_size : existing.min_team_size,
+      req.body?.max_team_size !== undefined ? req.body.max_team_size : existing.max_team_size
+    );
 
     if (capacity < existing.registeredCount) {
       throw new HttpError(
@@ -178,10 +293,23 @@ router.put('/:id', authenticate, requireRole('organizer'), async (req, res, next
 
     const updatedResult = await db.query(
       `UPDATE events
-       SET title = $1, description = $2, venue = $3, date = $4, capacity = $5, status = $6
-       WHERE id = $7
-       RETURNING id, organizer_id, title, description, venue, date, capacity, status`,
-      [title, description, venue, date, capacity, status, eventId]
+       SET title = $1, description = $2, venue = $3, date = $4, capacity = $5,
+           status = $6, event_type = $7, min_team_size = $8, max_team_size = $9
+       WHERE id = $10
+       RETURNING id, organizer_id, title, description, venue, date, capacity, status,
+                 event_type, min_team_size, max_team_size`,
+      [
+        title,
+        description,
+        venue,
+        date,
+        capacity,
+        status,
+        eventType,
+        minTeamSize,
+        maxTeamSize,
+        eventId,
+      ]
     );
 
     res.json({
@@ -203,7 +331,10 @@ router.post('/:id/register', authenticate, requireRole('participant'), async (re
 
     // Lock the event row to prevent concurrent over-capacity race conditions
     const eventResult = await client.query(
-      'SELECT id, capacity, status FROM events WHERE id = $1 FOR UPDATE',
+      `SELECT id, capacity, status, event_type, min_team_size, max_team_size
+       FROM events
+       WHERE id = $1
+       FOR UPDATE`,
       [eventId]
     );
     const event = eventResult.rows[0];
@@ -228,15 +359,44 @@ router.post('/:id/register', authenticate, requireRole('participant'), async (re
       throw new HttpError(409, 'Event is at full capacity');
     }
 
-    const insertResult = await client.query(
-      `INSERT INTO registrations (event_id, user_id)
-       VALUES ($1, $2)
-       RETURNING id, event_id, user_id, created_at`,
-      [eventId, req.user.id]
+    const { teamName, participantName, studentId, roster } = buildRegistrationRoster(
+      event,
+      req.body,
+      req.user
     );
 
+    const existingIdsResult = await client.query(
+      'SELECT student_id FROM team_members WHERE event_id = $1 AND student_id = ANY($2::text[])',
+      [eventId, roster.map((p) => p.student_id)]
+    );
+    if (existingIdsResult.rows.length > 0) {
+      throw new HttpError(
+        409,
+        `Student ID ${existingIdsResult.rows[0].student_id} is already registered for this event`
+      );
+    }
+
+    const insertResult = await client.query(
+      `INSERT INTO registrations (event_id, user_id, student_id, participant_name, team_name)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, event_id, user_id, student_id, participant_name, team_name, created_at`,
+      [eventId, req.user.id, studentId, participantName, teamName]
+    );
+    const registration = insertResult.rows[0];
+
+    for (const member of roster) {
+      await client.query(
+        `INSERT INTO team_members (registration_id, event_id, name, student_id, is_leader)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [registration.id, eventId, member.name, member.student_id, member.is_leader]
+      );
+    }
+
     await client.query('COMMIT');
-    res.status(201).json(insertResult.rows[0]);
+    res.status(201).json({
+      ...registration,
+      members: roster,
+    });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     next(err);
@@ -265,13 +425,13 @@ router.delete('/:id/register', authenticate, requireRole('participant'), async (
   }
 });
 
-// GET /api/events/:id/participants (owner only) -> [{name,email,created_at}]
+// GET /api/events/:id/participants (owner only)
 router.get('/:id/participants', authenticate, requireRole('organizer'), async (req, res, next) => {
   try {
     const eventId = parsePositiveInt(req.params.id, 'event id');
 
     const eventResult = await db.query(
-      'SELECT id, organizer_id FROM events WHERE id = $1',
+      'SELECT id, organizer_id, event_type FROM events WHERE id = $1',
       [eventId]
     );
     const event = eventResult.rows[0];
@@ -283,8 +443,14 @@ router.get('/:id/participants', authenticate, requireRole('organizer'), async (r
       throw new HttpError(403, 'Only the event owner can view participants');
     }
 
-    const participants = await db.query(
-      `SELECT u.name, u.email, r.created_at
+    const registrationsResult = await db.query(
+      `SELECT
+         r.id,
+         COALESCE(r.participant_name, u.name) AS name,
+         u.email,
+         r.student_id,
+         r.team_name,
+         r.created_at
        FROM registrations r
        JOIN users u ON u.id = r.user_id
        WHERE r.event_id = $1
@@ -292,7 +458,32 @@ router.get('/:id/participants', authenticate, requireRole('organizer'), async (r
       [eventId]
     );
 
-    res.json(participants.rows);
+    const membersResult = await db.query(
+      `SELECT registration_id, name, student_id, is_leader
+       FROM team_members
+       WHERE event_id = $1
+       ORDER BY is_leader DESC, id ASC`,
+      [eventId]
+    );
+
+    const membersByReg = new Map();
+    for (const m of membersResult.rows) {
+      if (!membersByReg.has(m.registration_id)) {
+        membersByReg.set(m.registration_id, []);
+      }
+      membersByReg.get(m.registration_id).push({
+        name: m.name,
+        student_id: m.student_id,
+        is_leader: m.is_leader,
+      });
+    }
+
+    const participants = registrationsResult.rows.map((row) => ({
+      ...row,
+      members: membersByReg.get(row.id) || [],
+    }));
+
+    res.json(participants);
   } catch (err) {
     next(err);
   }

@@ -61,9 +61,10 @@ export function updateEvent(id, payload) {
   });
 }
 
-export function registerForEvent(id) {
+export function registerForEvent(id, payload = {}) {
   return request(`/api/events/${id}/register`, {
     method: 'POST',
+    body: JSON.stringify(payload),
   });
 }
 

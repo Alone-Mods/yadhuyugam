@@ -3,6 +3,7 @@ const { HttpError } = require('../middleware/errorHandler');
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALID_ROLES = ['organizer', 'participant'];
 const VALID_STATUSES = ['draft', 'published'];
+const VALID_EVENT_TYPES = ['solo', 'team'];
 
 function requireNonEmptyString(value, fieldName) {
   if (typeof value !== 'string' || value.trim().length === 0) {
@@ -59,6 +60,17 @@ function validateStatus(value) {
   return value;
 }
 
+function validateEventType(value) {
+  if (!VALID_EVENT_TYPES.includes(value)) {
+    throw new HttpError(400, 'event_type must be solo or team');
+  }
+  return value;
+}
+
+function normalizeStudentId(value, fieldName = 'student_id') {
+  return requireNonEmptyString(value, fieldName).toUpperCase();
+}
+
 module.exports = {
   requireNonEmptyString,
   validateEmail,
@@ -67,4 +79,6 @@ module.exports = {
   parsePositiveInt,
   validateDate,
   validateStatus,
+  validateEventType,
+  normalizeStudentId,
 };
