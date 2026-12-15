@@ -1,0 +1,96 @@
+const API_BASE = import.meta.env.VITE_API_URL || '';
+
+async function request(path, options = {}) {
+  const token = localStorage.getItem('token');
+  const headers = { ...options.headers };
+
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const data = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    throw new Error(data?.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export function registerUser(payload) {
+  return request('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function loginUser(payload) {
+  return request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getEvents(search = '') {
+  const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+  return request(`/api/events${query}`);
+}
+
+export function getEventById(id) {
+  return request(`/api/events/${id}`);
+}
+
+export function getMyEvents() {
+  return request('/api/my/events');
+}
+
+export function createEvent(payload) {
+  return request('/api/events', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateEvent(id, payload) {
+  return request(`/api/events/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function registerForEvent(id) {
+  return request(`/api/events/${id}/register`, {
+    method: 'POST',
+  });
+}
+
+export function cancelRegistration(id) {
+  return request(`/api/events/${id}/register`, {
+    method: 'DELETE',
+  });
+}
+
+export function getMyRegistrations() {
+  return request('/api/my/registrations');
+}
+
+export function getEventParticipants(id) {
+  return request(`/api/events/${id}/participants`);
+}
+
+export function getRegisteredCount(event) {
+  return Number(event?.registeredCount ?? event?.registered_count ?? 0);
+}
+
+export function formatEventDate(value) {
+  if (!value) return 'TBD';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
